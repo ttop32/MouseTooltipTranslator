@@ -7,7 +7,8 @@ size-plugin.json
 .vscode/
 
 
-
+#bat
+*.bat
 
 
 # Logs

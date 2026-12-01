@@ -89,6 +89,34 @@ function addMessageListener() {
       } else if (request.type === "exportSetting") {
         const settingData = await SettingUtil.exportSetting();
         sendResponse({ settingData });
+      } else if (request.type === "captureVisibleTab") {
+        try {
+          const windowId = sender?.tab?.windowId;
+          const dataUrl = await browser.tabs.captureVisibleTab(windowId, {
+            format: "png",
+          });
+          sendResponse({ dataUrl });
+        } catch (err) {
+          console.log("captureVisibleTab error:", err);
+          sendResponse({ dataUrl: "" });
+        }
+      } else if (request.type === "openSidePanel") {
+        try {
+          const tabs = await browser.tabs.query({
+            active: true,
+            currentWindow: true,
+          });
+          const winId = sender?.tab?.windowId || tabs?.[0]?.windowId;
+          if (globalThis.chrome?.sidePanel?.open && winId != null) {
+            await globalThis.chrome.sidePanel.open({ windowId: winId });
+            sendResponse({ ok: true });
+          } else {
+            sendResponse({ ok: false });
+          }
+        } catch (err) {
+          console.log("openSidePanel error:", err);
+          sendResponse({ ok: false });
+        }
       }
     })();
     return true;

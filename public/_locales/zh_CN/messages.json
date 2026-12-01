@@ -1,713 +1,761 @@
 {
-	"MAIN______________________________________": {
-		"message": "主要                                      "
-	},
-	"MAIN": {
-		"message": "主要"
-	},
-	"Mouse_Tooltip_Translator": {
-		"message": "鼠标工具提示翻译器"
-	},
-	"Translate_When": {
-		"message": "何时翻译"
-	},
-	"Translate_From": {
-		"message": "翻译自"
-	},
-	"Translate_Into": {
-		"message": "翻译成"
-	},
-	"Translator_Engine": {
-		"message": "翻译引擎"
-	},
-	"LLM_Provider": {
-		"message": "LLM Provider"
-	},
-	"LLM_Api_Endpoint": {
-		"message": "LLM API Endpoint URL"
-	},
-	"LLM_Api_Key": {
-		"message": "LLM API Key"
-	},
-	"LLM_Model": {
-		"message": "LLM Model"
-	},
-	"Mouseover_Text_Type": {
-		"message": "鼠标悬停文本类型"
-	},
-	"Translate_Into_2": {
-		"message": "次要翻译成"
-	},
-	"Writing_Language": {
-		"message": "写作语言"
-	},
-	"Reverse_Translate_Language": {
-		"message": "反向翻译语言"
-	},
-	"OCR_Language": {
-		"message": "OCR 语言"
-	},
-	"Detect_Subtitle": {
-		"message": "检测字幕"
-	},
-	"KEYBOARD______________________________________": {
-		"message": "键盘                                      "
-	},
-	"KEYBOARD": {
-		"message": "键盘"
-	},
-	"Show_Tooltip_When": {
-		"message": "何时显示工具提示"
-	},
-	"Voice_When": {
-		"message": "何时语音"
-	},
-	"Translate_Writing_When": {
-		"message": "何时翻译书写"
-	},
-	"Ignore_AltGr_Modifier": {
-		"message": "Ignore AltGr Modifier"
-	},
-	"Auto_Reader_When": {
-		"message": "何时进行自动阅读"
-	},
-	"Translate_Page_When": {
-		"message": "Translate Page When"
-	},
-	"OCR_When": {
-		"message": "何时进行OCR"
-	},
-	"Mouseover_Text_Type_Swap_Key": {
-		"message": "鼠标悬停文本类型切换键"
-	},
-	"Speech_Recognition_When": {
-		"message": "何时进行语音识别"
-	},
-	"Toggle_Mouseover_Text_Type_When": {
-		"message": "Toggle Mouseover Text Type When"
-	},
-	"Mouseover_Text_Type_Key_Hold": {
-		"message": "Mouseover Text Type Key Hold"
-	},
-	"Secondary_Language_When": {
-		"message": "Secondary Language When"
-	},
-	"Swap_Key_Toggle_Mode": {
-		"message": "Swap Key Toggle Mode"
-	},
-	"Toggle_Extension_When": {
-		"message": "Toggle Extension When"
-	},
-	"TTS_Pause_Resume_When": {
-		"message": "TTS Pause Resume When"
-	},
-	"GRAPHIC______________________________________": {
-		"message": "图形                                      "
-	},
-	"GRAPHIC": {
-		"message": "图形"
-	},
-	"Tooltip_Font_Size": {
-		"message": "工具提示字体大小"
-	},
-	"Tooltip_Font_Family": {
-		"message": "Tooltip Font Family"
-	},
-	"Subtitle_Background": {
-		"message": "Subtitle Background"
-	},
-	"Tooltip_Width": {
-		"message": "工具提示宽度"
-	},
-	"Tooltip_Distance": {
-		"message": "工具提示距离"
-	},
-	"Tooltip_Animation": {
-		"message": "工具提示动画"
-	},
-	"Tooltip_Disappear_Duration": {
-		"message": "Tooltip Disappear Duration"
-	},
-	"Tooltip_Position": {
-		"message": "工具提示位置"
-	},
-	"Tooltip_Placement": {
-		"message": "Tooltip Placement"
-	},
-	"Above": {
-		"message": "Above"
-	},
-	"Below": {
-		"message": "Below"
-	},
-	"Tooltip_Text_Align": {
-		"message": "工具提示文本对齐"
-	},
-	"Tooltip_Background_Blur": {
-		"message": "工具提示背景模糊"
-	},
-	"Mouseover_Highlight_Text": {
-		"message": "鼠标悬停高亮文本"
-	},
-	"Tooltip_Font_Color": {
-		"message": "工具提示字体颜色"
-	},
-	"Tooltip_Background_Color": {
-		"message": "工具提示背景颜色"
-	},
-	"Tooltip_Border_Color": {
-		"message": "工具提示边框颜色"
-	},
-	"Mouseover_Text_Highlight_Color": {
-		"message": "鼠标悬停文本高亮颜色"
-	},
-	"Ebook_Theme": {
-		"message": "Ebook Theme"
-	},
-	"Setting_Compact_mode": {
-		"message": "Setting Compact mode"
-	},
-	"VOICE______________________________________": {
-		"message": "语音                                      "
-	},
-	"VOICE": {
-		"message": "语音"
-	},
-	"Voice_Volume": {
-		"message": "语音音量"
-	},
-	"Voice_Speed": {
-		"message": "语音速度"
-	},
-	"Voice_Target": {
-		"message": "语音目标"
-	},
-	"Popup_in_Auto_Read": {
-		"message": "Popup in Auto Read"
-	},
-	"Voice_Repeat": {
-		"message": "语音重复"
-	},
-	"Voice_for_": {
-		"message": "语音用于 "
-	},
-	"Voice_speed_for_": {
-		"message": "Voice speed for "
-	},
-	"EXCLUDE______________________________________": {
-		"message": "排除                                      "
-	},
-	"EXCLUDE": {
-		"message": "排除"
-	},
-	"Exclude_Language": {
-		"message": "排除语言"
-	},
-	"Website_Filter_Mode": {
-		"message": "Website Filter Mode"
-	},
-	"Exclude_Website": {
-		"message": "排除网站"
-	},
-	"Whitelist_Website": {
-		"message": "网站白名单"
-	},
-	"Website_Target_Language": {
-		"message": "Website Target Language"
-	},
-	"Block_Current_Site": {
-		"message": "Block Current Site"
-	},
-	"Allow_Current_Site": {
-		"message": "Allow Current Site"
-	},
-	"ADVANCED______________________________________": {
-		"message": "高级                                      "
-	},
-	"ADVANCED": {
-		"message": "高级"
-	},
-	"UI_Language": {
-		"message": "UI Language"
-	},
-	"Detect_PDF": {
-		"message": "检测PDF"
-	},
-	"Mouseover_Text_Type_2": {
-		"message": "Secondary Mouseover Text Type"
-	},
-	"Mouseover_Pause_Subtitle": {
-		"message": "鼠标悬停暂停字幕"
-	},
-	"Show_Tooltip_While_Typing": {
-		"message": "Show Tooltip While Typing"
-	},
-	"Tooltip_Info_Source_Text": {
-		"message": "工具提示信息源文本"
-	},
-	"Translate_Exclude_Regex": {
-		"message": "Translate Exclude Regex"
-	},
-	"TTS_Replace_List": {
-		"message": "TTS Replace List"
-	},
-	"Tooltip_Info_Source_Language": {
-		"message": "工具提示信息源语言"
-	},
-	"Tooltip_Info_Transliteration": {
-		"message": "工具提示信息音译"
-	},
-	"Tooltip_Interval_Time": {
-		"message": "工具提示间隔时间"
-	},
-	"Tooltip_Show_Delay": {
-		"message": "Tooltip Show Delay"
-	},
-	"Tooltip_Word_Dictionary": {
-		"message": "工具提示词典"
-	},
-	"Tooltip_Word_Dictionary_Source": {
-		"message": "Tooltip Word Dictionary Source"
-	},
-	"Fallback_Translator_Engine": {
-		"message": "备用翻译引擎"
-	},
-	"SPEECH": {
-		"message": "语音"
-	},
-	"Speech_Recognition_Language": {
-		"message": "语音识别语言"
-	},
-	"Voice_Panel_Translate_Language": {
-		"message": "语音面板翻译语言"
-	},
-	"Voice_Panel_Text_Target": {
-		"message": "语音面板文本目标"
-	},
-	"Voice_Panel_Padding": {
-		"message": "语音面板填充"
-	},
-	"Voice_Panel_Text_Align": {
-		"message": "语音面板文本对齐"
-	},
-	"Voice_Panel_Source_Font_Size": {
-		"message": "语音面板源字体大小"
-	},
-	"Voice_Panel_Target_Font_Size": {
-		"message": "语音面板目标字体大小"
-	},
-	"Voice_Panel_Source_Font_Color": {
-		"message": "语音面板源字体颜色"
-	},
-	"Voice_Panel_Target_Font_Color": {
-		"message": "语音面板目标字体颜色"
-	},
-	"Voice_Panel_Source_Border_Color": {
-		"message": "语音面板源边框颜色"
-	},
-	"Voice_Panel_Target_Border_Color": {
-		"message": "语音面板目标边框颜色"
-	},
-	"Voice_Panel_Background_Color": {
-		"message": "语音面板背景颜色"
-	},
-	"BACKUP______________________________________": {
-		"message": "备份                                      "
-	},
-	"BACKUP": {
-		"message": "备份"
-	},
-	"Sync_Setting": {
-		"message": "Sync Setting"
-	},
-	"Import_Setting": {
-		"message": "导入设置"
-	},
-	"Export_Setting": {
-		"message": "导出设置"
-	},
-	"Reset_Setting": {
-		"message": "重置设置"
-	},
-	"About______________________________________": {
-		"message": "关于                                      "
-	},
-	"How_to_use": {
-		"message": "如何使用"
-	},
-	"Check_how_to_use_this_extension": {
-		"message": "查看如何使用此扩展"
-	},
-	"PDF_Viewer": {
-		"message": "PDF 阅读器"
-	},
-	"Translate_local_PDF_file": {
-		"message": "翻译本地 PDF 文件"
-	},
-	"Ebook_Reader": {
-		"message": "电子书阅读器"
-	},
-	"Translate_local_ebook_file": {
-		"message": "翻译本地电子书文件"
-	},
-	"Twitter": {
-		"message": "推特"
-	},
-	"Retweet_twitter_post": {
-		"message": "转发推特帖子"
-	},
-	"Review_Page": {
-		"message": "评论页面"
-	},
-	"Comment_on_this_extension": {
-		"message": "评论此扩展"
-	},
-	"Source_code": {
-		"message": "源代码"
-	},
-	"Check_source_code_in_github": {
-		"message": "在 GitHub 上查看源代码"
-	},
-	"Privacy_Policy": {
-		"message": "隐私政策"
-	},
-	"User_privacy_policy": {
-		"message": "用户隐私政策"
-	},
-	"Voice_Panel": {
-		"message": "语音面板"
-	},
-	"Translate_Voice": {
-		"message": "翻译语音"
-	},
-	"Review______________________________________": {
-		"message": "评论                                      "
-	},
-	"Review_this": {
-		"message": "评论此"
-	},
-	"Developer_love_criticism": {
-		"message": "开发者欢迎批评"
-	},
-	"Coffee______________________________________": {
-		"message": "咖啡                                      "
-	},
-	"Support_this_extension": {
-		"message": "支持此扩展程序"
-	},
-	"Feed_a_coffee_to_the_extension_devs": {
-		"message": "请开发者喝杯咖啡"
-	},
-	"Title______________________________________": {
-		"message": "标题                                      "
-	},
-	"SELECT_OPTION______________________________": {
-		"message": "选择选项                              "
-	},
-	"On": {
-		"message": "开"
-	},
-	"Off": {
-		"message": "关"
-	},
-	"Auto": {
-		"message": "自动"
-	},
-	"None": {
-		"message": "无"
-	},
-	"Select": {
-		"message": "选择"
-	},
-	"Mouseover": {
-		"message": "鼠标悬停"
-	},
-	"Mouseover_n_Select": {
-		"message": "悬停并选择"
-	},
-	"Follow": {
-		"message": "跟随"
-	},
-	"Fixed": {
-		"message": "固定"
-	},
-	"Top_Right": {
-		"message": "Top Right"
-	},
-	"Fade": {
-		"message": "淡入淡出"
-	},
-	"Scale": {
-		"message": "缩放"
-	},
-	"Shift_away": {
-		"message": "远移"
-	},
-	"Shift_toward": {
-		"message": "近移"
-	},
-	"Perspective": {
-		"message": "透视"
-	},
-	"Word": {
-		"message": "单词"
-	},
-	"Sentence": {
-		"message": "句子"
-	},
-	"Container": {
-		"message": "容器"
-	},
-	"Both": {
-		"message": "Both"
-	},
-	"Blacklist": {
-		"message": "Blacklist"
-	},
-	"Whitelist": {
-		"message": "Whitelist"
-	},
-	"Source": {
-		"message": "原文"
-	},
-	"Source_Text": {
-		"message": "原文文本"
-	},
-	"Translated_Text": {
-		"message": "翻译文本"
-	},
-	"Source_n_Translated": {
-		"message": "原文 + 翻译"
-	},
-	"Translated_n_Source": {
-		"message": "翻译 + 原文"
-	},
-	"Dual_Subtitle": {
-		"message": "双语字幕"
-	},
-	"Target_Single_Subtitle": {
-		"message": "译文字幕"
-	},
-	"Source_Single_Subtitle": {
-		"message": "原文字幕"
-	},
-	"Always": {
-		"message": "总是显示"
-	},
-	"Center": {
-		"message": "居中"
-	},
-	"Left": {
-		"message": "左对齐"
-	},
-	"Right": {
-		"message": "右对齐"
-	},
-	"Justify": {
-		"message": "两端对齐"
-	},
-	"Light": {
-		"message": "Light"
-	},
-	"Dark": {
-		"message": "Dark"
-	},
-	"Default": {
-		"message": "默认"
-	},
-	"Ctrl_Left": {
-		"message": "Ctrl + 左键"
-	},
-	"Ctrl_Right": {
-		"message": "Ctrl + 右键"
-	},
-	"Alt_Left": {
-		"message": "Alt + 左键"
-	},
-	"Alt_Right": {
-		"message": "Alt + 右键"
-	},
-	"Shift_Left": {
-		"message": "Shift + 左键"
-	},
-	"Shift_Right": {
-		"message": "Shift + 右键"
-	},
-	"Meta_Left": {
-		"message": "Win/⌘ + 左键"
-	},
-	"Meta_Right": {
-		"message": "Win/⌘ + 右键"
-	},
-	"Click_Left": {
-		"message": "左键点击"
-	},
-	"Click_Middle": {
-		"message": "中键点击"
-	},
-	"Click_Right": {
-		"message": "右键点击"
-	},
-	"google": {
-		"message": "Google"
-	},
-	"bing": {
-		"message": "Bing"
-	},
-	"Saved_Words": {
-		"message": "Saved Words"
-	},
-	"Group": {
-		"message": "Group"
-	},
-	"All": {
-		"message": "All"
-	},
-	"Move_to_group": {
-		"message": "Move to group"
-	},
-	"Delete": {
-		"message": "Delete"
-	},
-	"Clear": {
-		"message": "Clear"
-	},
-	"selected": {
-		"message": "selected"
-	},
-	"Date": {
-		"message": "Date"
-	},
-	"Translation": {
-		"message": "Translation"
-	},
-	"No_saved_words_yet": {
-		"message": "No saved words yet"
-	},
-	"Manage_Groups": {
-		"message": "Manage Groups"
-	},
-	"Remove_all": {
-		"message": "Remove all"
-	},
-	"Import_CSV": {
-		"message": "Import CSV"
-	},
-	"Download_CSV": {
-		"message": "Download CSV"
-	},
-	"Save_key": {
-		"message": "Save key"
-	},
-	"Highlight_on_page": {
-		"message": "Highlight on page"
-	},
-	"Right_click_menu": {
-		"message": "Right click menu"
-	},
-	"Add_right_click_context_menu": {
-		"message": "Add right click context menu"
-	},
-	"Done": {
-		"message": "Done"
-	},
-	"On_Select": {
-		"message": "On Select"
-	},
-	"On_Hover": {
-		"message": "On Hover"
-	},
-	"On_Select_n_Hover": {
-		"message": "On Select n Hover"
-	},
-	"Select_group_to_play": {
-		"message": "Select group to play"
-	},
-	"No_Group_Selected": {
-		"message": "No Group Selected"
-	},
-	"Check_groups_to_play": {
-		"message": "Check groups to play"
-	},
-	"Flashcard_makes_cards_from_your_saved_words": {
-		"message": "Flashcard makes cards from your saved words"
-	},
-	"Flashcard": {
-		"message": "Flashcard"
-	},
-	"Play_Flashcard": {
-		"message": "Play Flashcard"
-	},
-	"Reset_progress": {
-		"message": "Reset progress"
-	},
-	"No_History_Data": {
-		"message": "No History Data"
-	},
-	"Today_play_is_completed": {
-		"message": "Today play is completed"
-	},
-	"Try_on_next_day": {
-		"message": "Try on next day"
-	},
-	"No_more_card_to_learn_today": {
-		"message": "No more card to learn today"
-	},
-	"Add_more_history_data_to_play_with": {
-		"message": "Add more history data to play with"
-	},
-	"Finish": {
-		"message": "Finish"
-	},
-	"Today_Flashcards_are_Completed": {
-		"message": "Today Flashcards are Completed"
-	},
-	"No_More_Card_Data": {
-		"message": "No More Card Data"
-	},
-	"Show_Answer": {
-		"message": "Show Answer"
-	},
-	"Again": {
-		"message": "Again"
-	},
-	"Hard": {
-		"message": "Hard"
-	},
-	"Good": {
-		"message": "Good"
-	},
-	"Easy": {
-		"message": "Easy"
-	},
-	"New": {
-		"message": "New"
-	},
-	"Review": {
-		"message": "Review"
-	},
-	"Learning": {
-		"message": "Learning"
-	},
-	"About": {
-		"message": "About"
-	},
-	"Translator": {
-		"message": "Translator"
-	},
-	"Wiktionary": {
-		"message": "Wiktionary"
-	},
-	"Translated": {
-		"message": "Translated"
-	},
-	"Custom": {
-		"message": "Custom"
-	},
-	"appName": {
-		"message": "鼠标工具提示翻译器 - PDF 和 Netflix Youtube 双字幕"
-	},
-	"appDesc": {
-		"message": "鼠标工具提示翻译器使用谷歌翻译对鼠标悬停文本进行翻译。支持OCR、TTS、漫画翻译和PDF翻译。"
-	}
+  "MAIN______________________________________": {
+    "message": "主要                                      "
+  },
+  "MAIN": {
+    "message": "主要"
+  },
+  "Mouse_Tooltip_Translator": {
+    "message": "鼠标工具提示翻译器"
+  },
+  "Translate_When": {
+    "message": "何时翻译"
+  },
+  "Translate_From": {
+    "message": "翻译自"
+  },
+  "Translate_Into": {
+    "message": "翻译成"
+  },
+  "Translator_Engine": {
+    "message": "翻译引擎"
+  },
+  "LLM_Provider": {
+    "message": "LLM Provider"
+  },
+  "LLM_Api_Endpoint": {
+    "message": "LLM API Endpoint URL"
+  },
+  "LLM_Api_Key": {
+    "message": "LLM API Key"
+  },
+  "LLM_Model": {
+    "message": "LLM Model"
+  },
+  "Mouseover_Text_Type": {
+    "message": "鼠标悬停文本类型"
+  },
+  "Translate_Into_2": {
+    "message": "次要翻译成"
+  },
+  "Writing_Language": {
+    "message": "写作语言"
+  },
+  "Reverse_Translate_Language": {
+    "message": "反向翻译语言"
+  },
+  "OCR_Language": {
+    "message": "OCR 语言"
+  },
+  "Detect_Subtitle": {
+    "message": "检测字幕"
+  },
+  "KEYBOARD______________________________________": {
+    "message": "键盘                                      "
+  },
+  "KEYBOARD": {
+    "message": "键盘"
+  },
+  "Show_Tooltip_When": {
+    "message": "何时显示工具提示"
+  },
+  "Voice_When": {
+    "message": "何时语音"
+  },
+  "Translate_Writing_When": {
+    "message": "何时翻译书写"
+  },
+  "Ignore_AltGr_Modifier": {
+    "message": "Ignore AltGr Modifier"
+  },
+  "Auto_Reader_When": {
+    "message": "何时进行自动阅读"
+  },
+  "Translate_Page_When": {
+    "message": "Translate Page When"
+  },
+  "OCR_When": {
+    "message": "何时进行OCR"
+  },
+  "Mouseover_Text_Type_Swap_Key": {
+    "message": "鼠标悬停文本类型切换键"
+  },
+  "Speech_Recognition_When": {
+    "message": "何时进行语音识别"
+  },
+  "Toggle_Mouseover_Text_Type_When": {
+    "message": "Toggle Mouseover Text Type When"
+  },
+  "Mouseover_Text_Type_Key_Hold": {
+    "message": "Mouseover Text Type Key Hold"
+  },
+  "Secondary_Language_When": {
+    "message": "Secondary Language When"
+  },
+  "Swap_Key_Toggle_Mode": {
+    "message": "Swap Key Toggle Mode"
+  },
+  "Toggle_Extension_When": {
+    "message": "Toggle Extension When"
+  },
+  "TTS_Pause_Resume_When": {
+    "message": "TTS Pause Resume When"
+  },
+  "GRAPHIC______________________________________": {
+    "message": "图形                                      "
+  },
+  "GRAPHIC": {
+    "message": "图形"
+  },
+  "Tooltip_Font_Size": {
+    "message": "工具提示字体大小"
+  },
+  "Tooltip_Font_Family": {
+    "message": "Tooltip Font Family"
+  },
+  "Subtitle_Background": {
+    "message": "Subtitle Background"
+  },
+  "Tooltip_Width": {
+    "message": "工具提示宽度"
+  },
+  "Tooltip_Distance": {
+    "message": "工具提示距离"
+  },
+  "Tooltip_Animation": {
+    "message": "工具提示动画"
+  },
+  "Tooltip_Disappear_Duration": {
+    "message": "Tooltip Disappear Duration"
+  },
+  "Tooltip_Position": {
+    "message": "工具提示位置"
+  },
+  "Tooltip_Placement": {
+    "message": "Tooltip Placement"
+  },
+  "Above": {
+    "message": "Above"
+  },
+  "Below": {
+    "message": "Below"
+  },
+  "Tooltip_Text_Align": {
+    "message": "工具提示文本对齐"
+  },
+  "Tooltip_Background_Blur": {
+    "message": "工具提示背景模糊"
+  },
+  "Mouseover_Highlight_Text": {
+    "message": "鼠标悬停高亮文本"
+  },
+  "Tooltip_Font_Color": {
+    "message": "工具提示字体颜色"
+  },
+  "Tooltip_Background_Color": {
+    "message": "工具提示背景颜色"
+  },
+  "Tooltip_Border_Color": {
+    "message": "工具提示边框颜色"
+  },
+  "Mouseover_Text_Highlight_Color": {
+    "message": "鼠标悬停文本高亮颜色"
+  },
+  "Ebook_Theme": {
+    "message": "Ebook Theme"
+  },
+  "Setting_Compact_mode": {
+    "message": "Setting Compact mode"
+  },
+  "VOICE______________________________________": {
+    "message": "语音                                      "
+  },
+  "VOICE": {
+    "message": "语音"
+  },
+  "Voice_Volume": {
+    "message": "语音音量"
+  },
+  "Voice_Speed": {
+    "message": "语音速度"
+  },
+  "Voice_Target": {
+    "message": "语音目标"
+  },
+  "Popup_in_Auto_Read": {
+    "message": "Popup in Auto Read"
+  },
+  "Voice_Repeat": {
+    "message": "语音重复"
+  },
+  "Voice_for_": {
+    "message": "语音用于 "
+  },
+  "Voice_speed_for_": {
+    "message": "Voice speed for "
+  },
+  "EXCLUDE______________________________________": {
+    "message": "排除                                      "
+  },
+  "EXCLUDE": {
+    "message": "排除"
+  },
+  "Exclude_Language": {
+    "message": "排除语言"
+  },
+  "Website_Filter_Mode": {
+    "message": "Website Filter Mode"
+  },
+  "Exclude_Website": {
+    "message": "排除网站"
+  },
+  "Whitelist_Website": {
+    "message": "网站白名单"
+  },
+  "Website_Target_Language": {
+    "message": "Website Target Language"
+  },
+  "Block_Current_Site": {
+    "message": "Block Current Site"
+  },
+  "Allow_Current_Site": {
+    "message": "Allow Current Site"
+  },
+  "ADVANCED______________________________________": {
+    "message": "高级                                      "
+  },
+  "ADVANCED": {
+    "message": "高级"
+  },
+  "UI_Language": {
+    "message": "UI Language"
+  },
+  "Detect_PDF": {
+    "message": "检测PDF"
+  },
+  "Mouseover_Text_Type_2": {
+    "message": "Secondary Mouseover Text Type"
+  },
+  "Mouseover_Pause_Subtitle": {
+    "message": "鼠标悬停暂停字幕"
+  },
+  "Show_Tooltip_While_Typing": {
+    "message": "Show Tooltip While Typing"
+  },
+  "Tooltip_Info_Source_Text": {
+    "message": "工具提示信息源文本"
+  },
+  "Translate_Exclude_Regex": {
+    "message": "Translate Exclude Regex"
+  },
+  "TTS_Replace_List": {
+    "message": "TTS Replace List"
+  },
+  "Tooltip_Info_Source_Language": {
+    "message": "工具提示信息源语言"
+  },
+  "Tooltip_Info_Transliteration": {
+    "message": "工具提示信息音译"
+  },
+  "Tooltip_Interval_Time": {
+    "message": "工具提示间隔时间"
+  },
+  "Tooltip_Show_Delay": {
+    "message": "Tooltip Show Delay"
+  },
+  "Tooltip_Word_Dictionary": {
+    "message": "工具提示词典"
+  },
+  "Tooltip_Word_Dictionary_Source": {
+    "message": "Tooltip Word Dictionary Source"
+  },
+  "Fallback_Translator_Engine": {
+    "message": "备用翻译引擎"
+  },
+  "SPEECH": {
+    "message": "语音"
+  },
+  "Speech_Recognition_Language": {
+    "message": "语音识别语言"
+  },
+  "Voice_Panel_Translate_Language": {
+    "message": "语音面板翻译语言"
+  },
+  "Voice_Panel_Text_Target": {
+    "message": "语音面板文本目标"
+  },
+  "Voice_Panel_Padding": {
+    "message": "语音面板填充"
+  },
+  "Voice_Panel_Text_Align": {
+    "message": "语音面板文本对齐"
+  },
+  "Voice_Panel_Source_Font_Size": {
+    "message": "语音面板源字体大小"
+  },
+  "Voice_Panel_Target_Font_Size": {
+    "message": "语音面板目标字体大小"
+  },
+  "Voice_Panel_Source_Font_Color": {
+    "message": "语音面板源字体颜色"
+  },
+  "Voice_Panel_Target_Font_Color": {
+    "message": "语音面板目标字体颜色"
+  },
+  "Voice_Panel_Source_Border_Color": {
+    "message": "语音面板源边框颜色"
+  },
+  "Voice_Panel_Target_Border_Color": {
+    "message": "语音面板目标边框颜色"
+  },
+  "Voice_Panel_Background_Color": {
+    "message": "语音面板背景颜色"
+  },
+  "BACKUP______________________________________": {
+    "message": "备份                                      "
+  },
+  "BACKUP": {
+    "message": "备份"
+  },
+  "Sync_Setting": {
+    "message": "Sync Setting"
+  },
+  "Import_Setting": {
+    "message": "导入设置"
+  },
+  "Export_Setting": {
+    "message": "导出设置"
+  },
+  "Reset_Setting": {
+    "message": "重置设置"
+  },
+  "About______________________________________": {
+    "message": "关于                                      "
+  },
+  "How_to_use": {
+    "message": "如何使用"
+  },
+  "Check_how_to_use_this_extension": {
+    "message": "查看如何使用此扩展"
+  },
+  "PDF_Viewer": {
+    "message": "PDF 阅读器"
+  },
+  "Translate_local_PDF_file": {
+    "message": "翻译本地 PDF 文件"
+  },
+  "Ebook_Reader": {
+    "message": "电子书阅读器"
+  },
+  "Translate_local_ebook_file": {
+    "message": "翻译本地电子书文件"
+  },
+  "Twitter": {
+    "message": "推特"
+  },
+  "Retweet_twitter_post": {
+    "message": "转发推特帖子"
+  },
+  "Review_Page": {
+    "message": "评论页面"
+  },
+  "Comment_on_this_extension": {
+    "message": "评论此扩展"
+  },
+  "Source_code": {
+    "message": "源代码"
+  },
+  "Check_source_code_in_github": {
+    "message": "在 GitHub 上查看源代码"
+  },
+  "Privacy_Policy": {
+    "message": "隐私政策"
+  },
+  "User_privacy_policy": {
+    "message": "用户隐私政策"
+  },
+  "Voice_Panel": {
+    "message": "语音面板"
+  },
+  "Translate_Voice": {
+    "message": "翻译语音"
+  },
+  "Review______________________________________": {
+    "message": "评论                                      "
+  },
+  "Review_this": {
+    "message": "评论此"
+  },
+  "Developer_love_criticism": {
+    "message": "开发者欢迎批评"
+  },
+  "Coffee______________________________________": {
+    "message": "咖啡                                      "
+  },
+  "Support_this_extension": {
+    "message": "支持此扩展程序"
+  },
+  "Feed_a_coffee_to_the_extension_devs": {
+    "message": "请开发者喝杯咖啡"
+  },
+  "Title______________________________________": {
+    "message": "标题                                      "
+  },
+  "SELECT_OPTION______________________________": {
+    "message": "选择选项                              "
+  },
+  "On": {
+    "message": "开"
+  },
+  "Off": {
+    "message": "关"
+  },
+  "Auto": {
+    "message": "自动"
+  },
+  "None": {
+    "message": "无"
+  },
+  "Select": {
+    "message": "选择"
+  },
+  "Mouseover": {
+    "message": "鼠标悬停"
+  },
+  "Mouseover_n_Select": {
+    "message": "悬停并选择"
+  },
+  "Follow": {
+    "message": "跟随"
+  },
+  "Fixed": {
+    "message": "固定"
+  },
+  "Top_Right": {
+    "message": "Top Right"
+  },
+  "Fade": {
+    "message": "淡入淡出"
+  },
+  "Scale": {
+    "message": "缩放"
+  },
+  "Shift_away": {
+    "message": "远移"
+  },
+  "Shift_toward": {
+    "message": "近移"
+  },
+  "Perspective": {
+    "message": "透视"
+  },
+  "Word": {
+    "message": "单词"
+  },
+  "Sentence": {
+    "message": "句子"
+  },
+  "Container": {
+    "message": "容器"
+  },
+  "Both": {
+    "message": "Both"
+  },
+  "Blacklist": {
+    "message": "Blacklist"
+  },
+  "Whitelist": {
+    "message": "Whitelist"
+  },
+  "Source": {
+    "message": "原文"
+  },
+  "Source_Text": {
+    "message": "原文文本"
+  },
+  "Translated_Text": {
+    "message": "翻译文本"
+  },
+  "Source_n_Translated": {
+    "message": "原文 + 翻译"
+  },
+  "Translated_n_Source": {
+    "message": "翻译 + 原文"
+  },
+  "Dual_Subtitle": {
+    "message": "双语字幕"
+  },
+  "Target_Single_Subtitle": {
+    "message": "译文字幕"
+  },
+  "Source_Single_Subtitle": {
+    "message": "原文字幕"
+  },
+  "Always": {
+    "message": "总是显示"
+  },
+  "Center": {
+    "message": "居中"
+  },
+  "Left": {
+    "message": "左对齐"
+  },
+  "Right": {
+    "message": "右对齐"
+  },
+  "Justify": {
+    "message": "两端对齐"
+  },
+  "Light": {
+    "message": "Light"
+  },
+  "Dark": {
+    "message": "Dark"
+  },
+  "Default": {
+    "message": "默认"
+  },
+  "Ctrl_Left": {
+    "message": "Ctrl + 左键"
+  },
+  "Ctrl_Right": {
+    "message": "Ctrl + 右键"
+  },
+  "Alt_Left": {
+    "message": "Alt + 左键"
+  },
+  "Alt_Right": {
+    "message": "Alt + 右键"
+  },
+  "Shift_Left": {
+    "message": "Shift + 左键"
+  },
+  "Shift_Right": {
+    "message": "Shift + 右键"
+  },
+  "Meta_Left": {
+    "message": "Win/⌘ + 左键"
+  },
+  "Meta_Right": {
+    "message": "Win/⌘ + 右键"
+  },
+  "Click_Left": {
+    "message": "左键点击"
+  },
+  "Click_Middle": {
+    "message": "中键点击"
+  },
+  "Click_Right": {
+    "message": "右键点击"
+  },
+  "google": {
+    "message": "Google"
+  },
+  "bing": {
+    "message": "Bing"
+  },
+  "Saved_Words": {
+    "message": "Saved Words"
+  },
+  "Group": {
+    "message": "Group"
+  },
+  "All": {
+    "message": "All"
+  },
+  "Move_to_group": {
+    "message": "Move to group"
+  },
+  "Delete": {
+    "message": "Delete"
+  },
+  "Clear": {
+    "message": "Clear"
+  },
+  "selected": {
+    "message": "selected"
+  },
+  "Date": {
+    "message": "Date"
+  },
+  "Translation": {
+    "message": "Translation"
+  },
+  "No_saved_words_yet": {
+    "message": "No saved words yet"
+  },
+  "Manage_Groups": {
+    "message": "Manage Groups"
+  },
+  "Remove_all": {
+    "message": "Remove all"
+  },
+  "Import_CSV": {
+    "message": "Import CSV"
+  },
+  "Download_CSV": {
+    "message": "Download CSV"
+  },
+  "Save_key": {
+    "message": "Save key"
+  },
+  "Highlight_on_page": {
+    "message": "Highlight on page"
+  },
+  "Right_click_menu": {
+    "message": "Right click menu"
+  },
+  "Add_right_click_context_menu": {
+    "message": "Add right click context menu"
+  },
+  "Done": {
+    "message": "Done"
+  },
+  "On_Select": {
+    "message": "On Select"
+  },
+  "On_Hover": {
+    "message": "On Hover"
+  },
+  "On_Select_n_Hover": {
+    "message": "On Select n Hover"
+  },
+  "Select_group_to_play": {
+    "message": "Select group to play"
+  },
+  "No_Group_Selected": {
+    "message": "No Group Selected"
+  },
+  "Check_groups_to_play": {
+    "message": "Check groups to play"
+  },
+  "Flashcard_makes_cards_from_your_saved_words": {
+    "message": "Flashcard makes cards from your saved words"
+  },
+  "Flashcard": {
+    "message": "Flashcard"
+  },
+  "Play_Flashcard": {
+    "message": "Play Flashcard"
+  },
+  "Reset_progress": {
+    "message": "Reset progress"
+  },
+  "No_History_Data": {
+    "message": "No History Data"
+  },
+  "Today_play_is_completed": {
+    "message": "Today play is completed"
+  },
+  "Try_on_next_day": {
+    "message": "Try on next day"
+  },
+  "No_more_card_to_learn_today": {
+    "message": "No more card to learn today"
+  },
+  "Add_more_history_data_to_play_with": {
+    "message": "Add more history data to play with"
+  },
+  "Finish": {
+    "message": "Finish"
+  },
+  "Today_Flashcards_are_Completed": {
+    "message": "Today Flashcards are Completed"
+  },
+  "No_More_Card_Data": {
+    "message": "No More Card Data"
+  },
+  "Show_Answer": {
+    "message": "Show Answer"
+  },
+  "Again": {
+    "message": "Again"
+  },
+  "Hard": {
+    "message": "Hard"
+  },
+  "Good": {
+    "message": "Good"
+  },
+  "Easy": {
+    "message": "Easy"
+  },
+  "New": {
+    "message": "New"
+  },
+  "Review": {
+    "message": "Review"
+  },
+  "Learning": {
+    "message": "Learning"
+  },
+  "About": {
+    "message": "About"
+  },
+  "Translator": {
+    "message": "Translator"
+  },
+  "Wiktionary": {
+    "message": "Wiktionary"
+  },
+  "Translated": {
+    "message": "Translated"
+  },
+  "Custom": {
+    "message": "Custom"
+  },
+  "appName": {
+    "message": "鼠标工具提示翻译器 - PDF 和 Netflix Youtube 双字幕"
+  },
+  "appDesc": {
+    "message": "鼠标工具提示翻译器使用谷歌翻译对鼠标悬停文本进行翻译。支持OCR、TTS、漫画翻译和PDF翻译。"
+  },
+  "Page_Translate_Mode": {
+    "message": "Page Translate Mode"
+  },
+  "Bilingual": {
+    "message": "Bilingual"
+  },
+  "Replace": {
+    "message": "Replace"
+  },
+  "Region_OCR_When": {
+    "message": "Region OCR When"
+  },
+  "Side_Panel": {
+    "message": "Side Panel"
+  },
+  "Use_Neural_TTS": {
+    "message": "Use Neural TTS"
+  },
+  "Neural_TTS_Endpoint": {
+    "message": "Neural TTS Endpoint"
+  },
+  "Neural_TTS_Api_Key": {
+    "message": "Neural TTS Api Key"
+  },
+  "Neural_TTS_Model": {
+    "message": "Neural TTS Model"
+  },
+  "Neural_TTS_Voice": {
+    "message": "Neural TTS Voice"
+  },
+  "Pin_Tooltip_With_Actions": {
+    "message": "Pin Tooltip With Actions"
+  },
+  "UI_Font_Family": {
+    "message": "UI Font Family"
+  },
+  "UI_Navigation_Layout": {
+    "message": "UI Navigation Layout"
+  },
+  "Wrap_Pills": {
+    "message": "Multi-Row Pills"
+  },
+  "Vertical_Sidebar": {
+    "message": "Vertical Sidebar"
+  },
+  "Classic_Tabs": {
+    "message": "Classic Tabs"
+  }
 }

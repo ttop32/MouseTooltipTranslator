@@ -30,6 +30,17 @@ import {
 import { togglePageTranslate } from "/src/event/pageTranslate.js";
 
 import * as ocrView from "/src/ocr/ocrView.js";
+import {
+  startRegionOcr,
+  cancelRegionOcr,
+  closeRegionOcrResult,
+} from "/src/ocr/regionOcr.js";
+import {
+  showAutoReaderBar,
+  updateAutoReaderBar,
+  hideAutoReaderBar,
+} from "/src/event/autoReaderBar.js";
+import { isComboShortcut, matchShortcutEvent } from "/src/util/shortcut.js";
 import subtitle from "/src/subtitle/subtitle.js";
 import {
   langListOpposite,
@@ -53,7 +64,8 @@ var mouseTarget = null;
 var mouseMoved = false;
 var mouseMovedCount = 0;
 var keyDownList = { always: true }; //use key down for enable translation partially
-var keyBindings = new Map(); // (#352) building a reverse-lookup map
+var keyBindings = new Map();
+var comboBindings = []; // [{ binding, action }] // (#352) building a reverse-lookup map
 var keyDownDoublePress = {};
 var keyDownPressTime = {};
 var keyPhysicalHeld = {}; //track physical hold to debounce auto-repeat for toggle-mode keys (#321)
@@ -68,6 +80,7 @@ var prevSelected = "";
 var hoveredData = {};
 var stagedText = null;
 var prevTooltipText = "";
+var lastTooltipData = null;
 var isAutoReaderRunning = false;
 var isStopAutoReaderOn = false;
 // arrow-key navigation for the read-aloud (#180): a trail of read ranges + a
@@ -249,6 +262,9 @@ async function stageTooltipText(text, actionType, range) {
   ) {
     return;
   } else if (!text) {
+    if (setting["tooltipStickyBox"] === "true" && tooltip?.state?.isVisible) {
+      return;
+    }
     stagedText = text;
     hideTooltip(false, isAutoReaderRunning);
     return;
@@ -479,6 +495,21 @@ function handleTooltip(text, translatedData, actionType, range) {
     wrapInfoText(tooltipTransliteration, "b") +
     wrapInfoText(tooltipLang, "sup");
   var tooltipText = tooltipMainText + tooltipSubText;
+  lastTooltipData = {
+    sourceText: text || "",
+    targetText: targetText || "",
+    sourceLang: sourceLang || setting["translateSource"],
+    targetLang: targetLang || setting["translateTarget"],
+  };
+  if (setting["tooltipStickyBox"] === "true") {
+    tooltipText +=
+      '<div class="mtt-tooltip-actions" data-mtt="1" contenteditable="false">' +
+      '<button type="button" class="mtt-act-btn" data-mtt-action="copy-target" title="Copy translated text">📋 Copy</button>' +
+      '<button type="button" class="mtt-act-btn" data-mtt-action="copy-source" title="Copy original text">📄 Source</button>' +
+      '<button type="button" class="mtt-act-btn" data-mtt-action="speak" title="Listen">🔊</button>' +
+      '<button type="button" class="mtt-act-btn mtt-act-close" data-mtt-action="close" title="Close">✕</button>' +
+      "</div>";
+  }
 
   showTooltip(tooltipText, isAutoReaderRunning);
 
@@ -806,6 +837,12 @@ function handleKeydown(e) {
     mouseMoved = false;
     hideTooltip();
   } else if (e.code == "Escape") {
+    cancelRegionOcr();
+    closeRegionOcrResult();
+    if (setting["tooltipStickyBox"] === "true") {
+      stagedText = null;
+      hideTooltip(true);
+    }
     util.requestStopTTS();
     util.requestKillAutoReaderTabs(true);
   } else if (e.key == "HangulMode" || e.key == "Process") {
@@ -830,6 +867,15 @@ function handleKeydown(e) {
     return;
   }
 
+  // Check combo shortcuts (e.g. Ctrl+Shift+O, Ctrl+Shift+T) first
+  for (const item of comboBindings) {
+    if (matchShortcutEvent(item.binding, e)) {
+      e.preventDefault();
+      dispatchAction(item.action);
+      return;
+    }
+  }
+
   holdKeydownList(e.code);
 }
 
@@ -849,6 +895,9 @@ function handleMouseKeyDown(e) {
 // reaches the page (links/buttons keep working); the tooltip reappears on the
 // next mouse move.
 function dismissTooltipOnClick(e) {
+  if (tooltip?.popper?.contains?.(e.target)) {
+    return;
+  }
   var key = mouseKeyMap[e.button];
   if (key !== "ClickLeft") {
     return;
@@ -928,44 +977,51 @@ async function runKeydownPostProcess(key, detectKeyDown) {
         util.requestSaveTranslation(action.id); // per-group save shortcut
         continue;
       }
-      switch (action) {
-        case "keyDownTranslateWriting":
-          translateWriting();
-          break;
-        case "keySpeechRecognition":
-          speech.startSpeechRecognition();
-          break;
-        case "keyDownAutoReader":
-          startAutoReader();
-          break;
-        case "keyDownTranslatePage":
-          togglePageTranslate(setting);
-          break;
-        case "keyToggleEnable": // master on/off for mouseover/select tooltip + TTS (#126)
-          extensionDisabled = !extensionDisabled;
-          hideTooltip();
-          util.requestStopTTS(Date.now() + 500);
-          break;
-        case "keyTTSPause": // pause / resume TTS from where it left off (#124)
-          util.requestPauseResumeTTS();
-          break;
-        case "keySecondaryLang":
-          if (setting["translateTarget2"] != "null") {
-            stageTooltipTextHover(null, false, true);
-          } else {
-            restartWordProcess();
-          }
-          break;
-        default: // showTooltipWhen / TTSWhen / keyHoldMouseoverTextType: re-evaluate
-          restartWordProcess();
-          break;
-      }
+      dispatchAction(action);
     }
   }
 
   if (util.isCharKey(key)) {
     util.requestStopTTS(Date.now() + 500);
     killAutoReader();
+  }
+}
+
+function dispatchAction(action) {
+  switch (action) {
+    case "keyDownTranslateWriting":
+      translateWriting();
+      break;
+    case "keySpeechRecognition":
+      speech.startSpeechRecognition();
+      break;
+    case "keyDownAutoReader":
+      startAutoReader(true);
+      break;
+    case "keyDownTranslatePage":
+      togglePageTranslate(setting);
+      break;
+    case "keyDownRegionOCR":
+      startRegionOcr(setting);
+      break;
+    case "keyToggleEnable": // master on/off for mouseover/select tooltip + TTS (#126)
+      extensionDisabled = !extensionDisabled;
+      hideTooltip();
+      util.requestStopTTS(Date.now() + 500);
+      break;
+    case "keyTTSPause": // pause / resume TTS from where it left off (#124)
+      util.requestPauseResumeTTS();
+      break;
+    case "keySecondaryLang":
+      if (setting["translateTarget2"] != "null") {
+        stageTooltipTextHover(null, false, true);
+      } else {
+        restartWordProcess();
+      }
+      break;
+    default: // showTooltipWhen / TTSWhen / keyHoldMouseoverTextType: re-evaluate
+      restartWordProcess();
+      break;
   }
 }
 
@@ -978,8 +1034,8 @@ function isActionActive(actionName) {
   return !!keyDownList[key];
 }
 
-async function startAutoReader() {
-  if (!keyDownList[setting["keyDownAutoReader"]]) {
+async function startAutoReader(forceStart = false) {
+  if (!forceStart && !keyDownList[setting["keyDownAutoReader"]]) {
     return;
   }
   var isTtsSwap = keyDownDoublePress[setting["keyDownAutoReader"]];
@@ -1041,6 +1097,16 @@ function adjustAutoReaderSpeed(delta) {
   rate = Math.min(2.0, Math.max(0.5, Math.round((rate + delta) * 10) / 10));
   setting[key] = String(rate);
   setting.save?.();
+  updateAutoReaderBar({ rate });
+}
+
+function getEffectiveAutoReaderRate() {
+  var tgt = setting["translateTarget"];
+  var key = "voiceRate";
+  if (setting["ttsRate_" + tgt] && setting["ttsRate_" + tgt] !== "default") {
+    key = "ttsRate_" + tgt;
+  }
+  return Number(setting[key]) || 1.0;
 }
 
 function resetAutoReaderNav() {
@@ -1082,6 +1148,7 @@ function getAutoReaderNextRange(forwardRange) {
 async function processAutoReader(stagedRange, isTtsSwap) {
   if (!stagedRange || isStopAutoReaderOn) {
     hideTooltip();
+    hideAutoReaderBar();
     isStopAutoReaderOn = false;
     isAutoReaderRunning = false;
     return;
@@ -1089,6 +1156,32 @@ async function processAutoReader(stagedRange, isTtsSwap) {
   syncBookFusionActiveIframe(stagedRange);
   isAutoReaderRunning = true;
   recordAutoReaderHistory(stagedRange);
+  showAutoReaderBar(
+    {
+      onPrev: () => {
+        autoReaderPending = "prev";
+        util.requestStopTTS(Date.now(), true);
+      },
+      onNext: () => {
+        autoReaderPending = "next";
+        util.requestStopTTS(Date.now(), true);
+      },
+      onPauseResume: () => {
+        util.requestPauseResumeTTS();
+      },
+      onSpeedDelta: (delta) => {
+        adjustAutoReaderSpeed(delta);
+      },
+      onStop: () => {
+        killAutoReader();
+      },
+    },
+    {
+      rate: getEffectiveAutoReaderRate(),
+      positionText: `#${autoReaderPos + 1}`,
+      isPaused: false,
+    }
+  );
   var text = util.extractTextFromRange(stagedRange);
   var needsTranslation = shouldTranslateAutoReader(isTtsSwap);
   var translatedData;
@@ -1215,6 +1308,7 @@ async function killAutoReader() {
   util.requestStopTTS(Date.now(), true);
   await util.waitUntilForever(() => !isAutoReaderRunning);
   isStopAutoReaderOn = false;
+  hideAutoReaderBar();
   resetAutoReaderNav(); // clear arrow-key history when reading stops (#180)
 }
 function disableEdgeMiniMenu(e) {
@@ -1282,6 +1376,11 @@ function setTooltipPosition(x, y) {
   // top-right mode keeps the tooltip pinned at the corner, so don't track the mouse (#43)
   if (setting["tooltipPosition"] == "topright") {
     tooltipContainer?.css("transform", "none");
+    return;
+  }
+  // Pinned tooltip mode: keep the balloon fixed in place while visible so the
+  // user can move the mouse onto it and click Copy / Source / Speak buttons.
+  if (setting["tooltipStickyBox"] === "true" && tooltip?.state?.isVisible) {
     return;
   }
   tooltipContainer?.css("transform", `translate(${x}px,${y}px)`);
@@ -1428,6 +1527,7 @@ async function getSetting() {
 // (ocrView.checkImage), not dispatched from a keydown.
 function rebuildKeyBindings() {
   keyBindings.clear();
+  comboBindings = [];
 
   const keyboardSettings = [
     "showTooltipWhen",
@@ -1438,12 +1538,17 @@ function rebuildKeyBindings() {
     "keySpeechRecognition",
     "keyDownAutoReader",
     "keyDownTranslatePage",
+    "keyDownRegionOCR",
     "keyToggleEnable",
     "keyTTSPause",
   ];
 
   const addBinding = (key, action) => {
     if (!key || key === "null") {
+      return;
+    }
+    if (isComboShortcut(key)) {
+      comboBindings.push({ binding: key, action });
       return;
     }
     if (!keyBindings.has(key)) {
@@ -1497,10 +1602,46 @@ async function addElementEnv() {
   // and it flickers (#19).
   tooltip.popper?.classList.add("notranslate");
   tooltip.popper?.setAttribute("translate", "no");
+  tooltip.popper?.addEventListener("mousedown", (e) => {
+    if (e.target?.closest?.(".mtt-act-btn")) {
+      e.stopPropagation();
+    }
+  });
+  tooltip.popper?.addEventListener("click", (e) => {
+    const btn = e.target?.closest?.(".mtt-act-btn");
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const act = btn.getAttribute("data-mtt-action");
+    if (act === "copy-target" && lastTooltipData?.targetText) {
+      navigator.clipboard?.writeText(lastTooltipData.targetText);
+      const prev = btn.textContent;
+      btn.textContent = "✓";
+      setTimeout(() => { btn.textContent = prev; }, 1000);
+    } else if (act === "copy-source" && lastTooltipData?.sourceText) {
+      navigator.clipboard?.writeText(lastTooltipData.sourceText);
+      const prev = btn.textContent;
+      btn.textContent = "✓";
+      setTimeout(() => { btn.textContent = prev; }, 1000);
+    } else if (act === "speak" && lastTooltipData) {
+      handleTTS(
+        lastTooltipData.sourceText,
+        lastTooltipData.sourceLang,
+        lastTooltipData.targetText,
+        lastTooltipData.targetLang,
+        Date.now(),
+        false,
+        false
+      );
+    } else if (act === "close") {
+      stagedText = null;
+      hideTooltip(true);
+    }
+  });
 }
 
 function applyStyleSetting() {
-  var isSticky = setting["tooltipPosition"] == "follow";
+  var isSticky = setting["tooltipPosition"] == "follow" && setting["tooltipStickyBox"] !== "true";
   // pin the tooltip to the top-right corner instead of following the cursor, so
   // it stops popping up over the text while reading (#43)
   var isTopRight = setting["tooltipPosition"] == "topright";
@@ -1629,6 +1770,34 @@ function applyStyleSetting() {
     .mtt-image{
       width: ${Number(setting["tooltipWidth"]) - 20}px  !important;
       border-radius: 3px !important;
+    }
+    .tippy-box[data-theme~="custom"] .mtt-tooltip-actions {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: flex-end !important;
+      gap: 4px !important;
+      margin-top: 6px !important;
+      padding-top: 5px !important;
+      border-top: 1px solid rgba(255, 255, 255, 0.18) !important;
+      direction: ltr !important;
+    }
+    .tippy-box[data-theme~="custom"] .mtt-act-btn {
+      background: rgba(255, 255, 255, 0.14) !important;
+      color: inherit !important;
+      border: none !important;
+      border-radius: 4px !important;
+      padding: 2px 6px !important;
+      font-size: 11px !important;
+      line-height: 1.3 !important;
+      cursor: pointer !important;
+      pointer-events: auto !important;
+      transition: background 0.15s ease !important;
+    }
+    .tippy-box[data-theme~="custom"] .mtt-act-btn:hover {
+      background: rgba(59, 130, 246, 0.55) !important;
+    }
+    .tippy-box[data-theme~="custom"] .mtt-act-close:hover {
+      background: rgba(239, 68, 68, 0.65) !important;
     }
     .ocr_text_div{
       position: absolute;
