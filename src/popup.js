@@ -84,4 +84,11 @@ const vuetify = createVuetify({
     .use(router)
     // .component("popupWindow", PopupWindow)
     .mount("#app");
+
+  if (
+    window.location.pathname.endsWith("sidepanel.html") &&
+    (!window.location.hash || window.location.hash === "#/")
+  ) {
+    router.replace("/sidepanel");
+  }
 })();

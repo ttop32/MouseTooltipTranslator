@@ -240,6 +240,17 @@ var defaultDict = {
 
 var voiceRateListWithDefault = TextUtil.concatJson(defaultDict, voiceRateList);
 
+var uiNavLayoutList = {
+  Wrap_Pills: "wrap",
+  Vertical_Sidebar: "sidebar",
+  Classic_Tabs: "tabs",
+};
+
+var pageTranslateModeList = {
+  Bilingual: "bilingual",
+  Replace: "replace",
+};
+
 export var settingDict = {
   // main
 
@@ -319,6 +330,18 @@ export var settingDict = {
     optionList: translateActionList,
     settingTab: "main",
   },
+  pageTranslateMode: {
+    default: "bilingual",
+    i18nKey: "Page_Translate_Mode",
+    optionList: pageTranslateModeList,
+    settingTab: "main",
+  },
+  tooltipStickyBox: {
+    default: "false",
+    i18nKey: "Pin_Tooltip_With_Actions",
+    optionList: toggleList,
+    settingTab: "main",
+  },
   mouseoverTextType: {
     default: "sentence",
     i18nKey: "Mouseover_Text_Type",
@@ -371,6 +394,7 @@ export var settingDict = {
     i18nKey: "Translate_Writing_When",
     optionList: keyList,
     settingTab: "keyboard",
+      optionType: "shortcutBuilder",
   },
   ignoreAltGr: {
     // On: AltGr (right Alt on international layouts, delivered as Ctrl+AltRight
@@ -388,12 +412,14 @@ export var settingDict = {
     i18nKey: "Auto_Reader_When",
     optionList: keyList,
     settingTab: "keyboard",
+      optionType: "shortcutBuilder",
   },
   keyDownTranslatePage: {
     default: "null",
     i18nKey: "Translate_Page_When",
     optionList: keyList,
     settingTab: "keyboard",
+      optionType: "shortcutBuilder",
   },
   keyDownOCR: {
     default: "ShiftLeft",
@@ -401,11 +427,19 @@ export var settingDict = {
     optionList: keyListWithAlways,
     settingTab: "keyboard",
   },
+  keyDownRegionOCR: {
+    default: "Ctrl+Shift+O",
+    i18nKey: "Region_OCR_When",
+    optionList: keyList,
+    optionType: "shortcutBuilder",
+    settingTab: "keyboard",
+  },
   keySpeechRecognition: {
     default: "ControlRight",
     i18nKey: "Speech_Recognition_When",
     optionList: keyList,
     settingTab: "keyboard",
+      optionType: "shortcutBuilder",
   },
   keyHoldMouseoverTextType: {
     default: "F8",
@@ -433,6 +467,7 @@ export var settingDict = {
     i18nKey: "Toggle_Extension_When",
     optionList: keyList,
     settingTab: "keyboard",
+      optionType: "shortcutBuilder",
   },
   keyTTSPause: {
     // press to pause TTS and press again to resume from where it left off (#124)
@@ -440,6 +475,7 @@ export var settingDict = {
     i18nKey: "TTS_Pause_Resume_When",
     optionList: keyList,
     settingTab: "keyboard",
+      optionType: "shortcutBuilder",
   },
   // voice
   voiceVolume: {
@@ -473,6 +509,50 @@ export var settingDict = {
     optionList: voiceRepeatList,
     settingTab: "voice",
   },
+  useNeuralTts: {
+    default: "false",
+    i18nKey: "Use_Neural_TTS",
+    optionList: toggleList,
+    settingTab: "voice",
+  },
+  neuralTtsEndpoint: {
+    default: "http://localhost:8880/v1",
+    i18nKey: "Neural_TTS_Endpoint",
+    optionList: {},
+    optionType: "textField",
+    inputType: "url",
+    placeholder: "http://localhost:8880/v1 or https://api.openai.com/v1",
+    settingTab: "voice",
+    visibleWhen: (setting) => setting?.useNeuralTts === "true",
+  },
+  neuralTtsApiKey: {
+    default: "",
+    i18nKey: "Neural_TTS_Api_Key",
+    optionList: {},
+    optionType: "textField",
+    inputType: "password",
+    placeholder: "Optional for local Kokoro, required for OpenAI",
+    settingTab: "voice",
+    visibleWhen: (setting) => setting?.useNeuralTts === "true",
+  },
+  neuralTtsModel: {
+    default: "kokoro",
+    i18nKey: "Neural_TTS_Model",
+    optionList: {},
+    optionType: "textField",
+    placeholder: "kokoro or tts-1",
+    settingTab: "voice",
+    visibleWhen: (setting) => setting?.useNeuralTts === "true",
+  },
+  neuralTtsVoice: {
+    default: "af_heart",
+    i18nKey: "Neural_TTS_Voice",
+    optionList: {},
+    optionType: "textField",
+    placeholder: "af_heart, af_bella, alloy, nova",
+    settingTab: "voice",
+    visibleWhen: (setting) => setting?.useNeuralTts === "true",
+  },
 
   // graphic
   tooltipFontSize: {
@@ -489,6 +569,19 @@ export var settingDict = {
     i18nKey: "Tooltip_Font_Family",
     optionList: { Default: "" },
     optionType: "fontSelect",
+    settingTab: "graphic",
+  },
+  uiFontFamily: {
+    default: "",
+    i18nKey: "UI_Font_Family",
+    optionList: { Default: "" },
+    optionType: "fontSelect",
+    settingTab: "graphic",
+  },
+  uiNavLayout: {
+    default: "wrap",
+    i18nKey: "UI_Navigation_Layout",
+    optionList: uiNavLayoutList,
     settingTab: "graphic",
   },
   subtitleBackground: {

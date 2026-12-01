@@ -76,6 +76,23 @@ export default class TTS {
     var voice = isExternalTts ? voiceFullName.split("_")[1] : voiceFullName;
     var engine = isExternalTts ? voiceFullName.split("_")[0] : "BrowserTTS";
 
+    if (setting?.["useNeuralTts"] === "true" && setting?.["neuralTtsEndpoint"]) {
+      try {
+        await tts_engine.NeuralTTS.playTTSEngine(
+          text,
+          setting["neuralTtsVoice"],
+          lang,
+          rate,
+          volume,
+          timestamp,
+          setting
+        );
+        return;
+      } catch (err) {
+        console.warn("[NeuralTTS] Falling back to standard TTS:", err);
+      }
+    }
+
     await tts_engine[engine].playTTSEngine(
       text,
       voice,
