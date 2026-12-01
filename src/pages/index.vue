@@ -677,12 +677,19 @@ export default {
     },
     async openIcon(iconData) {
       if (iconData.action === "openSidePanel") {
-        const res = await browser.runtime.sendMessage({ type: "openSidePanel" });
-        if (!res?.ok) {
-          this.$router.push("/sidepanel");
-        } else {
-          window.close();
-        }
+        try {
+          const tabs = await browser.tabs.query({
+            active: true,
+            currentWindow: true,
+          });
+          const winId = tabs?.[0]?.windowId;
+          if (globalThis.chrome?.sidePanel?.open && winId != null) {
+            await globalThis.chrome.sidePanel.open({ windowId: winId });
+            window.close();
+            return;
+          }
+        } catch (e) {}
+        this.$router.push("/sidepanel");
         return;
       }
       if (iconData.url) {
