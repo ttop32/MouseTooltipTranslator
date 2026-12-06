@@ -21,22 +21,22 @@
 		"message": "Çeviri Motoru"
 	},
 	"LLM_Provider": {
-		"message": "LLM Provider"
+		"message": "LLM Programı Sunucusu"
 	},
 	"LLM_Api_Endpoint": {
-		"message": "LLM API Endpoint URL"
+		"message": "LLM API Uç Noktası URL'si"
 	},
 	"LLM_Api_Key": {
 		"message": "LLM API Key"
 	},
 	"LLM_Model": {
-		"message": "LLM Model"
+		"message": "LLM Modeli"
 	},
 	"Mouseover_Text_Type": {
 		"message": "Fare Hareketi Yazı Tipi"
 	},
 	"Translate_Into_2": {
-		"message": "Secondary Translate Into"
+		"message": "İkincil Çeviri Hedefi"
 	},
 	"Writing_Language": {
 		"message": "Yazım Dili"
@@ -66,13 +66,13 @@
 		"message": "Yazıyı Şu Durumda Çevir"
 	},
 	"Ignore_AltGr_Modifier": {
-		"message": "Ignore AltGr Modifier"
+		"message": "AltGr tuşunu yok say"
 	},
 	"Auto_Reader_When": {
 		"message": "Otomatik Okuyucu Ne Zaman"
 	},
 	"Translate_Page_When": {
-		"message": "Translate Page When"
+		"message": "Sayfayı Ne Zaman Çevirsin"
 	},
 	"OCR_When": {
 		"message": "OCR Şu Durumda"
@@ -87,10 +87,10 @@
 		"message": "Toggle Mouseover Text Type When"
 	},
 	"Mouseover_Text_Type_Key_Hold": {
-		"message": "Mouseover Text Type Key Hold"
+		"message": "Fareyle Üzerine Gelme Metni Tuşu"
 	},
 	"Secondary_Language_When": {
-		"message": "Secondary Language When"
+		"message": "İkincil Dil Kullanım Durumu"
 	},
 	"Swap_Key_Toggle_Mode": {
 		"message": "Swap Key Toggle Mode"
