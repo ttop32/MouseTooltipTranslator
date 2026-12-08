@@ -24,7 +24,7 @@
 		"message": "LLM Provider"
 	},
 	"LLM_Api_Endpoint": {
-		"message": "LLM API Endpoint URL"
+		"message": "LLM API LLM_Api_Endpoint URL"
 	},
 	"LLM_Api_Key": {
 		"message": "LLM API Key"
@@ -228,7 +228,7 @@
 		"message": "ADVANCED"
 	},
 	"UI_Language": {
-		"message": "UI Language"
+		"message": "لغة الواجهة"
 	},
 	"Detect_PDF": {
 		"message": "كشف PDF"
