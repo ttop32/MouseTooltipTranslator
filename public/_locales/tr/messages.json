@@ -21,22 +21,22 @@
 		"message": "Çeviri Motoru"
 	},
 	"LLM_Provider": {
-		"message": "LLM Provider"
+		"message": "LLM Programı Sunucusu"
 	},
 	"LLM_Api_Endpoint": {
-		"message": "LLM API Endpoint URL"
+		"message": "LLM API Uç Noktası URL'si"
 	},
 	"LLM_Api_Key": {
 		"message": "LLM API Key"
 	},
 	"LLM_Model": {
-		"message": "LLM Model"
+		"message": "LLM Modeli"
 	},
 	"Mouseover_Text_Type": {
 		"message": "Fare Hareketi Yazı Tipi"
 	},
 	"Translate_Into_2": {
-		"message": "Secondary Translate Into"
+		"message": "İkincil Çeviri Hedefi"
 	},
 	"Writing_Language": {
 		"message": "Yazım Dili"
@@ -66,13 +66,13 @@
 		"message": "Yazıyı Şu Durumda Çevir"
 	},
 	"Ignore_AltGr_Modifier": {
-		"message": "Ignore AltGr Modifier"
+		"message": "AltGr tuşunu yok say"
 	},
 	"Auto_Reader_When": {
 		"message": "Otomatik Okuyucu Ne Zaman"
 	},
 	"Translate_Page_When": {
-		"message": "Translate Page When"
+		"message": "Sayfayı Ne Zaman Çevirsin"
 	},
 	"OCR_When": {
 		"message": "OCR Şu Durumda"
@@ -84,22 +84,22 @@
 		"message": "Konuşma Tanıma Ne Zaman"
 	},
 	"Toggle_Mouseover_Text_Type_When": {
-		"message": "Toggle Mouseover Text Type When"
+		"message": "Fare Üzerine Gelindiğinde Metin Türünü Değiştir"
 	},
 	"Mouseover_Text_Type_Key_Hold": {
-		"message": "Mouseover Text Type Key Hold"
+		"message": "Fareyle Üzerine Gelme Metni Tuşu"
 	},
 	"Secondary_Language_When": {
-		"message": "Secondary Language When"
+		"message": "İkincil Dil Kullanım Durumu"
 	},
 	"Swap_Key_Toggle_Mode": {
-		"message": "Swap Key Toggle Mode"
+		"message": "Tuş Değiştirme Aç/Kapat Modu"
 	},
 	"Toggle_Extension_When": {
-		"message": "Toggle Extension When"
+		"message": "Uzantının Açılıp Kapatılacağı Durum"
 	},
 	"TTS_Pause_Resume_When": {
-		"message": "TTS Pause Resume When"
+		"message": "TTS Duraklatma/Sürdürme Koşulu"
 	},
 	"GRAPHIC______________________________________": {
 		"message": "GRAPHIC                                      "
@@ -111,10 +111,10 @@
 		"message": "İpucu Yazı Boyutu"
 	},
 	"Tooltip_Font_Family": {
-		"message": "Tooltip Font Family"
+		"message": "Araç İpucu Yazı Tipi"
 	},
 	"Subtitle_Background": {
-		"message": "Subtitle Background"
+		"message": "Altyazı Arka Planı"
 	},
 	"Tooltip_Width": {
 		"message": "İpucu Genişliği"
@@ -126,19 +126,19 @@
 		"message": "İpucu Animasyonu"
 	},
 	"Tooltip_Disappear_Duration": {
-		"message": "Tooltip Disappear Duration"
+		"message": "Araç İpucunun Kaybolma Süresi"
 	},
 	"Tooltip_Position": {
 		"message": "İpucu Konumu"
 	},
 	"Tooltip_Placement": {
-		"message": "Tooltip Placement"
+		"message": "Araç İpucu Konumu"
 	},
 	"Above": {
-		"message": "Above"
+		"message": "Üstünde"
 	},
 	"Below": {
-		"message": "Below"
+		"message": "Altında"
 	},
 	"Tooltip_Text_Align": {
 		"message": "İpucu Metni Hizalama"
@@ -162,10 +162,10 @@
 		"message": "Üzerine Gelince Metin Vurgu Rengi"
 	},
 	"Ebook_Theme": {
-		"message": "Ebook Theme"
+		"message": "E-kitap Teması"
 	},
 	"Setting_Compact_mode": {
-		"message": "Setting Compact mode"
+		"message": "Ayarları Kompakt Modda Göster"
 	},
 	"VOICE______________________________________": {
 		"message": "VOICE                                      "
@@ -183,7 +183,7 @@
 		"message": "Ses Hedefi"
 	},
 	"Popup_in_Auto_Read": {
-		"message": "Popup in Auto Read"
+		"message": "Otomatik Okuma Açılır Penceresi"
 	},
 	"Voice_Repeat": {
 		"message": "Ses Tekrarı"
@@ -192,7 +192,7 @@
 		"message": "Şunun İçin Seslendirme"
 	},
 	"Voice_speed_for_": {
-		"message": "Voice speed for "
+		"message": "  Ses Hızı"
 	},
 	"EXCLUDE______________________________________": {
 		"message": "EXCLUDE                                      "
@@ -204,7 +204,7 @@
 		"message": "Dili Hariç Tut"
 	},
 	"Website_Filter_Mode": {
-		"message": "Website Filter Mode"
+		"message": "Web Sitesi Filtreleme Modu"
 	},
 	"Exclude_Website": {
 		"message": "Veb Sitesini Hariç Tut"
@@ -216,10 +216,10 @@
 		"message": "Website Target Language"
 	},
 	"Block_Current_Site": {
-		"message": "Block Current Site"
+		"message": "Mevcut Siteyi Engelle"
 	},
 	"Allow_Current_Site": {
-		"message": "Allow Current Site"
+		"message": "Mevcut Siteye İzin Ver"
 	},
 	"ADVANCED______________________________________": {
 		"message": "ADVANCED                                      "
@@ -228,28 +228,28 @@
 		"message": "ADVANCED"
 	},
 	"UI_Language": {
-		"message": "UI Language"
+		"message": "Arayüz Dili"
 	},
 	"Detect_PDF": {
 		"message": "Detect PDF"
 	},
 	"Mouseover_Text_Type_2": {
-		"message": "Secondary Mouseover Text Type"
+		"message": "İkincil Fare Üzerine Gelme Metin Türü"
 	},
 	"Mouseover_Pause_Subtitle": {
 		"message": "Mouseover Pause Subtitle"
 	},
 	"Show_Tooltip_While_Typing": {
-		"message": "Show Tooltip While Typing"
+		"message": "Yazarken Araç İpucunu Göster"
 	},
 	"Tooltip_Info_Source_Text": {
 		"message": "İpucu Kaynak Metni"
 	},
 	"Translate_Exclude_Regex": {
-		"message": "Translate Exclude Regex"
+		"message": "Çeviriden Hariç Tutulacak Düzenli İfade"
 	},
 	"TTS_Replace_List": {
-		"message": "TTS Replace List"
+		"message": "TTS Değiştirme Listesi"
 	},
 	"Tooltip_Info_Source_Language": {
 		"message": "Tooltip Info Source Language"
@@ -261,13 +261,13 @@
 		"message": "İpucu Süre Aralığı"
 	},
 	"Tooltip_Show_Delay": {
-		"message": "Tooltip Show Delay"
+		"message": "Araç İpucunun Görünme Gecikmesi"
 	},
 	"Tooltip_Word_Dictionary": {
 		"message": "Tooltip Kelime Sözlüğü"
 	},
 	"Tooltip_Word_Dictionary_Source": {
-		"message": "Tooltip Word Dictionary Source"
+		"message": "Araç İpucu Sözlük Kaynağı"
 	},
 	"Fallback_Translator_Engine": {
 		"message": "Yedek Çevirmen Motoru"
@@ -432,7 +432,7 @@
 		"message": "Düzeltildi"
 	},
 	"Top_Right": {
-		"message": "Top Right"
+		"message": "Sağ Üst Köşe"
 	},
 	"Fade": {
 		"message": "Karart"
@@ -441,7 +441,7 @@
 		"message": "Ölçek"
 	},
 	"Shift_away": {
-		"message": "Shift away"
+		"message": "Uzaklaştır"
 	},
 	"Shift_toward": {
 		"message": "Yaklaş"
@@ -459,13 +459,13 @@
 		"message": "Kapsayıcı"
 	},
 	"Both": {
-		"message": "Both"
+		"message": "Her İkisi"
 	},
 	"Blacklist": {
-		"message": "Blacklist"
+		"message": "Engelleme Listesi"
 	},
 	"Whitelist": {
-		"message": "Whitelist"
+		"message": "İzin Verilenler Listesi"
 	},
 	"Source": {
 		"message": "Kaynak"
@@ -507,10 +507,10 @@
 		"message": "Yasla"
 	},
 	"Light": {
-		"message": "Light"
+		"message": "Açık"
 	},
 	"Dark": {
-		"message": "Dark"
+		"message": "Koyu"
 	},
 	"Default": {
 		"message": "Varsayılan"
@@ -555,154 +555,154 @@
 		"message": "bing"
 	},
 	"Saved_Words": {
-		"message": "Saved Words"
+		"message": "Kaydedilen Kelimeler"
 	},
 	"Group": {
-		"message": "Group"
+		"message": "Grup"
 	},
 	"All": {
-		"message": "All"
+		"message": "Tümü"
 	},
 	"Move_to_group": {
-		"message": "Move to group"
+		"message": "Gruba Taşı"
 	},
 	"Delete": {
-		"message": "Delete"
+		"message": "Sil"
 	},
 	"Clear": {
-		"message": "Clear"
+		"message": "Temizle"
 	},
 	"selected": {
-		"message": "selected"
+		"message": "seçili"
 	},
 	"Date": {
-		"message": "Date"
+		"message": "Tarih"
 	},
 	"Translation": {
-		"message": "Translation"
+		"message": "Çeviri"
 	},
 	"No_saved_words_yet": {
-		"message": "No saved words yet"
+		"message": "Henüz kaydedilmiş kelime yok"
 	},
 	"Manage_Groups": {
-		"message": "Manage Groups"
+		"message": "Grupları Yönet"
 	},
 	"Remove_all": {
-		"message": "Remove all"
+		"message": "Tümünü Kaldır"
 	},
 	"Import_CSV": {
-		"message": "Import CSV"
+		"message": "CSV İçe Aktar"
 	},
 	"Download_CSV": {
-		"message": "Download CSV"
+		"message": "CSV İndir"
 	},
 	"Save_key": {
-		"message": "Save key"
+		"message": "Kaydetme Tuşu"
 	},
 	"Highlight_on_page": {
-		"message": "Highlight on page"
+		"message": "Sayfada Vurgula"
 	},
 	"Right_click_menu": {
-		"message": "Right click menu"
+		"message": "Sağ Tık Menüsü"
 	},
 	"Add_right_click_context_menu": {
-		"message": "Add right click context menu"
+		"message": "Sağ Tık Menüsüne Ekle"
 	},
 	"Done": {
-		"message": "Done"
+		"message": "Tamamlandı"
 	},
 	"On_Select": {
-		"message": "On Select"
+		"message": "Seçildiğinde"
 	},
 	"On_Hover": {
-		"message": "On Hover"
+		"message": "Üzerine Gelindiğinde"
 	},
 	"On_Select_n_Hover": {
-		"message": "On Select n Hover"
+		"message": "Seçildiğinde ve Üzerine Gelindiğinde"
 	},
 	"Select_group_to_play": {
-		"message": "Select group to play"
+		"message": "Oynatılacak Grubu Seç"
 	},
 	"No_Group_Selected": {
-		"message": "No Group Selected"
+		"message": "Grup Seçilmedi"
 	},
 	"Check_groups_to_play": {
-		"message": "Check groups to play"
+		"message": "Oynatılacak Grupları İşaretle"
 	},
 	"Flashcard_makes_cards_from_your_saved_words": {
-		"message": "Flashcard makes cards from your saved words"
+		"message": "Kaydedilen Kelimelerden Bilgi Kartları Oluşturur"
 	},
 	"Flashcard": {
-		"message": "Flashcard"
+		"message": "Bilgi Kartı"
 	},
 	"Play_Flashcard": {
-		"message": "Play Flashcard"
+		"message": "Bilgi Kartını Oynat"
 	},
 	"Reset_progress": {
-		"message": "Reset progress"
+		"message": "İlerlemeyi Sıfırla"
 	},
 	"No_History_Data": {
-		"message": "No History Data"
+		"message": "Geçmiş Verisi Yok"
 	},
 	"Today_play_is_completed": {
-		"message": "Today play is completed"
+		"message": "Bugünkü Çalışma Tamamlandı"
 	},
 	"Try_on_next_day": {
-		"message": "Try on next day"
+		"message": "Yarın Tekrar Dene"
 	},
 	"No_more_card_to_learn_today": {
-		"message": "No more card to learn today"
+		"message": "Bugün öğrenilecek başka kart yok"
 	},
 	"Add_more_history_data_to_play_with": {
-		"message": "Add more history data to play with"
+		"message": "Oynamak için daha fazla geçmiş verisi ekle"
 	},
 	"Finish": {
-		"message": "Finish"
+		"message": "Bitti"
 	},
 	"Today_Flashcards_are_Completed": {
-		"message": "Today Flashcards are Completed"
+		"message": "Bugünkü Bilgi Kartları Tamamlandı"
 	},
 	"No_More_Card_Data": {
-		"message": "No More Card Data"
+		"message": "Başka Kart Verisi Yok"
 	},
 	"Show_Answer": {
-		"message": "Show Answer"
+		"message": "Yanıtı Göster"
 	},
 	"Again": {
-		"message": "Again"
+		"message": "Tekrar"
 	},
 	"Hard": {
-		"message": "Hard"
+		"message": "Zor"
 	},
 	"Good": {
-		"message": "Good"
+		"message": "İyi"
 	},
 	"Easy": {
-		"message": "Easy"
+		"message": "Kolay"
 	},
 	"New": {
-		"message": "New"
+		"message": "Yeni"
 	},
 	"Review": {
-		"message": "Review"
+		"message": "İnceleme"
 	},
 	"Learning": {
-		"message": "Learning"
+		"message": "Öğrenme"
 	},
 	"About": {
-		"message": "About"
+		"message": "Hakkında"
 	},
 	"Translator": {
-		"message": "Translator"
+		"message": "Çevirmen"
 	},
 	"Wiktionary": {
-		"message": "Wiktionary"
+		"message": "Vikisözlük"
 	},
 	"Translated": {
-		"message": "Translated"
+		"message": "Çevrildi"
 	},
 	"Custom": {
-		"message": "Custom"
+		"message": "Özel"
 	},
 	"appName": {
 		"message": "Fare Araç İpucu Çevirmeni - PDF & Netflix Youtube çift alt yazı"
