@@ -6,9 +6,12 @@
 import Tesseract from "tesseract.js";
 import browser from "webextension-polyfill";
 import { v4 as uuidv4 } from "uuid";
+import { getRecModel } from "/src/ocr/paddleModel.js";
 
 var schedulerList = {};
 var opencvPort;
+var paddleWorker;
+var maxEnhancePixels = 4000000; // larger images have large enough letters
 var loadTimeout = 1000 * 120; // first use downloads the language data
 var isDebug = window.name?.includes("Debug") || false;
 
@@ -21,7 +24,17 @@ window.addEventListener(
     if (!port) {
       return;
     }
-    if (data.type === "ocr") {
+    // any page can embed this frame, and an address would be loaded with our
+    // permissions and the user's cookies
+    if (
+      data.base64Url &&
+      !(typeof data.base64Url === "string" && /^data:/i.test(data.base64Url))
+    ) {
+      return;
+    }
+    if (data.type === "ocr" && data.mode === "paddle") {
+      doPaddleOcr(data, port);
+    } else if (data.type === "ocr") {
       doOcr(data, port);
     } else if (data.type === "init") {
       getScheduler(data.lang, data.mode).then(
@@ -57,9 +70,39 @@ function getOpencvPort() {
   return opencvPort;
 }
 
+function doPaddleOcr(request, port) {
+  if (!getRecModel(request.lang)) {
+    port.postMessage({ type: "ocrUnsupported" });
+    return;
+  }
+  paddleWorker ??= new Worker(
+    /* webpackChunkName: "paddleWorker" */
+    new URL("./paddleWorker.js", import.meta.url)
+  );
+  var worker = paddleWorker;
+  var { port1, port2 } = new MessageChannel();
+  var reply = (data) => {
+    port.postMessage(data);
+    if (data.type !== "ocrProgress") {
+      worker.removeEventListener("error", onError);
+      port1.close();
+    }
+  };
+  // a worker that can not start never answers
+  var onError = (err) => {
+    console.log(err);
+    paddleWorker = null;
+    reply({ type: "ocrLoadFail" });
+  };
+  worker.addEventListener("error", onError);
+  port1.onmessage = ({ data }) => reply(data);
+  worker.postMessage(request, [port2]);
+}
+
 async function doOcr(request, port) {
   var type = "ocrSuccess";
   var ocrData = [];
+  var ratio;
 
   try {
     await getScheduler(request.lang, request.mode);
@@ -71,7 +114,8 @@ async function doOcr(request, port) {
 
   try {
     var canvas = await loadImage(request.base64Url);
-    
+    var { canvas, ratio } = enhanceImage(canvas, request.mode);
+
     if(isDebug){
       document.body.appendChild(canvas);
     }
@@ -87,7 +131,44 @@ async function doOcr(request, port) {
     type = "ocrFail";
   }
 
-  port.postMessage({ type, ocrData });
+  port.postMessage({ type, ocrData, ratio });
+}
+
+// tesseract misses small letters and letters over a picture or screentone
+function enhanceImage(image, mode) {
+  var isLarge = mode.includes("large") || mode.includes("bright");
+  if (!isLarge && !mode.includes("dark")) {
+    return { canvas: image };
+  }
+  var { width, height } = image;
+  var ratio = isLarge
+    ? Math.min(2, Math.sqrt(maxEnhancePixels / (width * height)))
+    : 1;
+  var canvas = document.createElement("canvas");
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
+  var ctx = canvas.getContext("2d");
+  ctx.imageSmoothingQuality = "high";
+  if (mode.includes("dark")) {
+    ctx.filter = "blur(0.5px)";
+  }
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  if (mode.includes("dark")) {
+    keepLetters(ctx, (gray) => ((gray - 90) / 80) * 255);
+  } else if (mode.includes("bright")) {
+    keepLetters(ctx, (gray) => 255 - ((gray - 190) / 50) * 255);
+  }
+  return { canvas, ratio };
+}
+
+function keepLetters(ctx, convert) {
+  var image = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
+  var { data } = image;
+  for (var i = 0; i < data.length; i += 4) {
+    var gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    data[i] = data[i + 1] = data[i + 2] = convert(gray); // clamped to 0-255
+  }
+  ctx.putImageData(image, 0, 0);
 }
 
 function loadImage(url) {
@@ -113,16 +194,19 @@ function useTesseract(image, lang, rectangles, mode) {
       var scheduler = await getScheduler(lang, mode);
       // //ocr on plain image
       if (mode.includes("auto")) {
-        var d = await scheduler.addJob("recognize", image);
+        var d = await scheduler.addJob("recognize", image, {}, { blocks: true });
         data = [d];
 
         //ocr on opencv processed image with bbox
       } else {
         data = await Promise.all(
           rectangles.map((rectangle) =>
-            scheduler.addJob("recognize", image, {
-              rectangle,
-            })
+            scheduler.addJob(
+              "recognize",
+              image,
+              { rectangle },
+              { blocks: true }
+            )
           )
         );
       }
@@ -151,7 +235,7 @@ function getScheduler(lang, mode) {
 
 async function createScheduler(lang, mode) {
   var scheduler = Tesseract.createScheduler();
-  var workerIndexList = mode.includes("auto") ? [0] : [0, 1, 2, 3];
+  var workerIndexList = mode.includes("auto") ? [0, 1] : [0, 1, 2, 3];
   var tessedit_pageseg_mode = mode.includes("auto")
     ? Tesseract.PSM.AUTO_ONLY
     : lang.includes("vert")
@@ -183,7 +267,7 @@ function createWorker(lang) {
     Tesseract.createWorker(lang, 1, {
       workerBlobURL: false,
       workerPath: browser.runtime.getURL("/tesseract/worker.min.js"),
-      corePath: browser.runtime.getURL("/tesseract/tesseract-core-lstm.wasm.js"),
+      corePath: browser.runtime.getURL("/tesseract/tesseract-core-simd-lstm.wasm.js"),
       errorHandler: reject,
       // logger: (m) => console.log(m), // Add logger here
     }).then(resolve, reject);

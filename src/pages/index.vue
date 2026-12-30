@@ -344,15 +344,6 @@
           <v-icon>mdi-card-multiple</v-icon>
         </v-btn>
 
-        <v-btn
-          key="history"
-          icon
-          color="primary"
-          @click="$router.push('/history')"
-          title="history"
-        >
-          <v-icon>mdi-history</v-icon>
-        </v-btn>        
       </v-speed-dial>
     </v-fab> -->
 
@@ -405,7 +396,6 @@
 
 import browser from "webextension-polyfill";
 import * as i18n from "/src/util/i18n.js";
-import { isProxy, toRaw } from "vue";
 import _ from "lodash";
 import TextUtil from "/src/util/text_util.js";
 import SettingUtil from "/src/util/setting_util.js";

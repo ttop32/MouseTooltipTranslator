@@ -1,21 +1,16 @@
 import browser from "webextension-polyfill";
 import * as util from "/src/util";
-import SettingUtil from "/src/util/setting_util.js";
 
 const audioLoadTimeout = 10 * 1000;
 var audio;
 var audioFinish = null; // ends the play promise of the current audio
-const speech = window.speechSynthesis;
 var stopTtsTimestamp = 0;
 var isUserPaused = false; // #124: true while the user paused (don't end the play promise)
 
 const messageHandlers = {
   playAudioOffscreen: async (data) => ({ isFailed: !(await playAudio(data)) }),
-  playSpeechTTSOffscreen: playSpeechTTS,
   stopTTSOffscreen: stopAudio,
   pauseResumeTTSOffscreen: pauseResumeTTS,
-  startSpeechRecognition: () => {},
-  stopSpeechRecognition: () => {},
 };
 
 (function initListener() {
@@ -105,44 +100,15 @@ function startAudio() {
 function pauseResumeTTS({ action }) {
   if (action == "pause") {
     isUserPaused = true;
-    if (speech?.speaking && !speech.paused) {
-      speech.pause();
-    }
     if (audio && !audio.paused && !audio.ended) {
       audio.pause(); // keeps currentTime -> resume continues from here
     }
   } else {
     isUserPaused = false;
-    if (speech?.paused) {
-      speech.resume();
-    }
     if (audio && audio.paused && !audio.ended) {
       startAudio();
     }
   }
-}
-
-async function playSpeechTTS({ text, voice, lang, rate = 1.0, volume = 1.0 }) {
-  return new Promise(async (resolve, reject) => {
-    var voices = await SettingUtil.getSpeechVoices();
-    let voiceSelected = voices.filter((voiceData) => {
-      return voiceData.name == voice;
-    })[0];
-    if (!voiceSelected) {
-      resolve();
-      return;
-    }
-
-    var msg = new SpeechSynthesisUtterance();
-    msg.text = text;
-    msg.voice = voiceSelected;
-    msg.lang = lang;
-    msg.rate = rate;
-    msg.volume = volume;
-    speech.speak(msg);
-    msg.onend = resolve;
-    msg.onerror = resolve;
-  });
 }
 
 function stopAudio({ timestamp }) {
@@ -151,11 +117,7 @@ function stopAudio({ timestamp }) {
   }
   stopTtsTimestamp = Number(timestamp);
   isUserPaused = false; // a stop overrides any pause
-  stopAudioSpeech();
   stopAudioHTML();
-}
-function stopAudioSpeech() {
-  speech?.cancel();
 }
 function stopAudioHTML() {
   audio?.pause();

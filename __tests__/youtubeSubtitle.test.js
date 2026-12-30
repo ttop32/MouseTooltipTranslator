@@ -174,7 +174,6 @@ describe("Youtube subtitle parsing and fallback (#384)", () => {
         "https://video.google.com/timedtext?v=abc",
         "https://www.youtube.com/api/timedtext?v=def",
       ]);
-      expect(Youtube.isSubtitleRequestFailed).toBe(false);
     } finally {
       Youtube.rawFetch = origRawFetch;
       console.log = origConsoleLog;

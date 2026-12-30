@@ -44,9 +44,6 @@ export function initSpeechRecognition(
     if (interimTranscript || !isFinal) {
       recognitionCallbackFn(interimTranscript, false);
     }
-    // console.log("-------------------------------");
-    // console.log(finalTranscript);
-    // console.log(interimTranscript);
   };
   return true;
 }
@@ -66,7 +63,6 @@ export function stopSpeechRecognition() {
   if (!listening) {
     return;
   }
-  // console.log("stop listen");
   listenEngine?.stop();
 }
 
@@ -74,7 +70,6 @@ export function startSpeechRecognition() {
   if (listening || !listenEngine) {
     return;
   }
-  // console.log("start listen");
   // set before onstart: the key can be released while permission is asked
   listening = true;
   try {

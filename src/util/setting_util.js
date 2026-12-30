@@ -128,45 +128,6 @@ export default class SettingUtil {
     return voiceNewList;
   }
 
-  static async getSpeechTTSVoiceList() {
-    if (this.isBacgroundServiceWorker()) {
-      return {};
-    }
-    const voiceList = {};
-    const voices = await this.getSpeechVoices();
-    const filtered = voices
-      .filter((i) => i.lang && i.name)
-      .sort((x, y) => y.localService - x.localService);
-    for (const item of filtered) {
-      const lang = this.getVoiceLang(item.lang);
-      voiceList[lang] = voiceList[lang] || [];
-      voiceList[lang].push(item.name);
-    }
-    return voiceList;
-  }
-
-  static getSpeechVoices() {
-    return new Promise((resolve) => {
-      let voices = window.speechSynthesis.getVoices();
-      if (voices.length !== 0) {
-        resolve(voices);
-      } else {
-        window.speechSynthesis.addEventListener("voiceschanged", () => {
-          voices = window.speechSynthesis.getVoices();
-          resolve(voices);
-        });
-      }
-    });
-  }
-
-  static isBacgroundServiceWorker() {
-    try {
-      return !document;
-    } catch (error) {
-      return true;
-    }
-  }
-
   // sync on/off is a per-device choice, so a backup never switches it
   static async importSetting(setting, settingData) {
     if (!settingData || typeof settingData !== "object") {

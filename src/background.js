@@ -30,7 +30,6 @@ var ttsTabId = null; // tab that asked for the current read aloud
   injectContentScriptForAllTab(); // check extension updated, then re inject content script
   addInstallUrl(introSiteUrl); // check first start and redirect to how to use url
   addUpdateUrl(); // on each update, open a "what's new" tab (changelog + donation)
-  // addUninstallUrl(util.getReviewUrl());  //listen extension uninstall and
 
   addMessageListener(); // listen message from content script for handle translate & tts
   addCopyRequestListener(); // listen copy / save context menus and shortcut key
@@ -97,9 +96,6 @@ const messageHandlers = {
   async requestBase64({ url }) {
     return { base64Url: await util.getBase64(url) };
   },
-  async createOffscreen() {
-    await util.createOffscreen();
-  },
   async killAutoReaderTabs(request, sender) {
     await util.sendMessageToAllContentScripts(
       request,
@@ -134,22 +130,6 @@ const messageHandlers = {
   },
   async startRegionOcr(request, sender) {
     await browser.tabs.sendMessage(sender.tab.id, request, { frameId: 0 });
-  },
-  async openSidePanel(request, sender) {
-    try {
-      const tabs = await browser.tabs.query({
-        active: true,
-        currentWindow: true,
-      });
-      const winId = sender?.tab?.windowId || tabs?.[0]?.windowId;
-      if (globalThis.chrome?.sidePanel?.open && winId != null) {
-        await globalThis.chrome.sidePanel.open({ windowId: winId });
-        return { ok: true };
-      }
-    } catch (err) {
-      console.log("openSidePanel error:", err);
-    }
-    return { ok: false };
   },
   async getTabUrl(request, sender) {
     return sender.tab?.url || "";
@@ -341,11 +321,6 @@ async function updateContextMenus({ targetText, sourceText }) {
   }
 }
 
-async function removeContext(id) {
-  try {
-    await browser.contextMenus.remove(id);
-  } catch (error) {}
-}
 async function removeContextAll() {
   await browser.contextMenus.removeAll();
 }
@@ -411,10 +386,6 @@ async function injectContentScriptForAllTab() {
       }
     }
   });
-}
-
-function addUninstallUrl(url) {
-  browser.runtime.setUninstallURL(url);
 }
 
 function addInstallUrl(url) {

@@ -6,7 +6,6 @@ import { isLangExcluded, isRedundantTranslation } from "/src/util/lang.js";
 export default class DOMSubtitleVideo extends BaseVideo {
   static nativeSubtitleSelector = "";
   static errorLabel = "Subtitle Translator";
-  static useManualIntercept = true;
   static overlay = null;
   static nativeHideStyle = null;
   static lastText = "";
@@ -220,11 +219,4 @@ export default class DOMSubtitleVideo extends BaseVideo {
     this.lastText = "";
     if (this.overlay) this.overlay.replaceChildren();
   }
-
-  static getVideoId() { return null; }
-  static guessVideoLang() { return null; }
-  static guessSubtitleLang() { return null; }
-  static async requestSubtitle() { return null; }
-  static parseSubtitle(sub) { return sub; }
-  static mergeSubtitles(sub1) { return sub1; }
 }

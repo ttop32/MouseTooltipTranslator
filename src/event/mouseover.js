@@ -384,11 +384,6 @@ export function caretRangeFromPoint(x, y, _document = document) {
   return range;
 }
 
-export function caretRangeFromPointOnDocument(x, y) {
-  var textNodes = textNodesUnder(document.body);
-  return getRangeFromTextNodes(x, y, textNodes);
-}
-
 export function caretRangeFromPointOnPointedElement(x, y) {
   var pointedElements = document.elementsFromPoint(x, y);
 
@@ -433,43 +428,16 @@ function getRangeFromTextNodes(x, y, textNodes) {
   }
 }
 
-export function getAllTextNodes(el) {
-  // https://stackoverflow.com/questions/10730309/find-all-text-nodes-in-html-page
-  var n,
-    a = [],
-    walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null, false);
-  while ((n = walk.nextNode())) a.push(n);
-  return a;
-}
-
 function textNodesUnder(el) {
-  return walkNodeTree(el, NodeFilter.SHOW_TEXT, {
-    inspect: (textNode) =>
-      !PARENT_TAGS_TO_EXCLUDE.includes(textNode?.parentElement?.nodeName),
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+    acceptNode: (textNode) =>
+      PARENT_TAGS_TO_EXCLUDE.includes(textNode?.parentElement?.nodeName)
+        ? NodeFilter.FILTER_REJECT
+        : NodeFilter.FILTER_ACCEPT,
   });
-}
-
-function walkNodeTree(
-  root,
-  whatToShow = NodeFilter.SHOW_ALL,
-  { inspect, collect, callback } = {}
-) {
-  const walker = document.createTreeWalker(root, whatToShow, {
-    acceptNode(node) {
-      if (inspect && !inspect(node)) {
-        return NodeFilter.FILTER_REJECT;
-      }
-      if (collect && !collect(node)) {
-        return NodeFilter.FILTER_SKIP;
-      }
-      return NodeFilter.FILTER_ACCEPT;
-    },
-  });
-
   const nodes = [];
   let n;
   while ((n = walker.nextNode())) {
-    callback?.(n);
     nodes.push(n);
   }
 
@@ -522,39 +490,14 @@ function expandRangeWithSeg(rangeOri, type = "word") {
   var rangeContainer = expandRange(range, "container");
 
   const textNode = rangeContainer.commonAncestorContainer;
-  // var wholeText = textNode.innerText;
-  // console.timeEnd("expandRangeWithSeginit");
-  // console.log("Expanded Range with Segmentation:", wholeText);
-  // console.time("getWordSegmentInfo");
 
-  // console.timeEnd("getWordSegmentInfo");
-  // console.log("Word Segment Info:", wordSliceInfo);
-
-  // console.log('==========================================================');
-  // var wholeText = textNode.innerText;
-  // var wordSliceInfo = getWordSegmentInfo(wholeText, type);
-
-  // console.log("wholeText:", wholeText);
-  // var textLength = wholeText.length;
-  // var newLineCount = (wholeText.match(/\n/g) || []).length;
-
-  // console.log("Text Length:", textLength);
-  // console.log("New Line Count:", newLineCount);
-
-  // console.log("wordSliceInfo:", wordSliceInfo);
-
-  // console.log('==========================================================2');
   var wholeText = getNodeText(textNode);
 
   var wordSliceInfo = getWordSegmentInfo(wholeText, type);
-  // console.log("wholeText:", wholeText);
-  // var textLength = wholeText.length;
-  // var newLineCount = (wholeText.match(/\n/g) || []).length;
 
   var char = getCurrentMousePointedChar(rangeOri, x, y);
   var wordSegInfoFiltered = filterWordSegInfo(wordSliceInfo, char);
   // get all word range by segment
-  // console.time("findWordRange");
   const currentWordNode = findWordRange(
     wordSegInfoFiltered,
     textNode,
@@ -562,7 +505,6 @@ function expandRangeWithSeg(rangeOri, type = "word") {
     y,
     char
   );
-  // console.timeEnd("findWordRange");
   return currentWordNode;
 }
 function getCurrentMousePointedChar(range, x, y) {
@@ -724,13 +666,6 @@ function getNodeText(ele) {
     (text, child) => text + getNodeText(child),
     ""
   );
-}
-
-function getCenterXY(ele) {
-  const { left, top, width, height } = ele.getBoundingClientRect();
-  const centerX = left + width / 2;
-  const centerY = top + height / 2;
-  return { x: centerX, y: centerY };
 }
 
 // get first range in a document (used for next chapter continuation) ===========

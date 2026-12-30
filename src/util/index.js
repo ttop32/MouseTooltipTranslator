@@ -64,15 +64,6 @@ function rectCovered(rect1, rect2) {
     rect1.right <= rect2.right
   );
 }
-function rectCollide(rect1, rect2) {
-  return !(
-    rect1.top > rect2.bottom ||
-    rect1.right < rect2.left ||
-    rect1.bottom < rect2.top ||
-    rect1.left > rect2.right
-  );
-}
-
 // performance=======================================================
 export function cacheFn(fn) {
   var cache = {};
@@ -182,14 +173,6 @@ export function addMessageListener(type, handler) {
     if (message.type == type) {
       handler(message);
       sendResponse({});
-    }
-  });
-}
-
-export function addContextListener(type, handler) {
-  browser.contextMenus.onClicked.addListener((info, tab) => {
-    if (info.menuItemId == type) {
-      handler();
     }
   });
 }
@@ -350,12 +333,6 @@ export function addDay(date, day) {
   date.setDate(date.getDate() + day);
   return date.toString();
 }
-export function adhour(date, hour) {
-  date = new Date(date);
-  date.setHours(date.getHours() + hour);
-  return date.toString();
-}
-
 export function getNextDay(day) {
   return addDay(getDateNowNoTime(), day);
 }
@@ -372,28 +349,8 @@ export function getDateOrder(date1, date2) {
   return date1 - date2 || isNaN(date1) - isNaN(date2);
 }
 
-export function isLoadedFromIframe() {
-  try {
-    return window.self !== window.top;
-  } catch (e) {
-    return true;
-  }
-}
-
-export function isLocalFileUrl(url) {
-  return /^file:\/\//.test(url);
-}
-
 export function isCharKey(key) {
   return /Key|Digit|Numpad|Space/.test(key);
-}
-
-export function isEdge() {
-  return (
-    typeof window.StyleMedia !== "undefined" ||
-    (typeof window.external === "object" &&
-     typeof window.external.AddSearchProvider === "function")
-  );
 }
 
 export function extractTextFromRange(range, maxLength) {
@@ -573,27 +530,6 @@ export async function requestBase64(url) {
   });
 }
 
-export async function requestCreateOffscreen() {
-  return await sendMessage({
-    type: "createOffscreen",
-  });
-}
-
-export async function requestStartSpeechRecognitionOffscreen(lang) {
-  return await sendMessageOffscreen({
-    type: "startSpeechRecognition",
-    data: {
-      lang,
-    },
-  });
-}
-
-export async function requestStopSpeechRecognitionOffscreen() {
-  return await sendMessageOffscreen({
-    type: "stopSpeechRecognition",
-  });
-}
-
 var stopTtsTimestamp = 0;
 
 export async function requestPlayTtsOffscreen(source, rate, volume, timestamp) {
@@ -631,10 +567,6 @@ export async function requestPauseResumeTtsOffscreen(action) {
     return {};
   }
   return await sendMessageOffscreen({ type: "pauseResumeTTSOffscreen", data: { action } });
-}
-
-export async function requestMdfTtsOffscreen(text, voice, lang, rate, volume, timestamp) {
-  return await sendMessageOffscreen({ type: "playMDNTTSOffscreen", data: { text, voice, lang, rate, volume, timestamp } });
 }
 
 export async function requestKillAutoReaderTabs(includeCaller) {
@@ -733,12 +665,6 @@ async function createOffscreenDocument() {
       console.log(error);
     }
   }
-}
-
-export async function removeOffscreen() {
-  return new Promise((resolve, reject) => {
-    browser.offscreen.closeDocument(() => resolve());
-  });
 }
 
 export function openSettingPage() {

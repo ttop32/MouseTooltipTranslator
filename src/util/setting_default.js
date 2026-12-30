@@ -11,6 +11,11 @@ var langListWithAuto = TextUtil.concatJson({ Auto: "auto" }, langList); //copy l
 var langListWithNone = TextUtil.concatJson({ None: "null" }, langList); //copy lang and add none
 var langListWithDefault = TextUtil.concatJson({ Default: "default" }, langList); //copy lang
 
+var ocrEngineList = {
+  Tesseract: "tesseract",
+  PaddleOCR: "paddle",
+};
+
 var toggleList = {
   On: "true",
   Off: "false",
@@ -369,6 +374,13 @@ export var settingDict = {
     i18nKey: "OCR_Language",
     optionList: ocrLangList,
     langOptionList: true,
+    settingTab: "main",
+  },
+  ocrEngine: {
+    default: "tesseract",
+    i18nKey: "OCR_Engine",
+    description: "OCR Engine",
+    optionList: ocrEngineList,
     settingTab: "main",
   },
   translateReverseTarget: {

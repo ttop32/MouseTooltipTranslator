@@ -133,7 +133,6 @@ import * as i18n from "/src/util/i18n.js";
 
 const t = (key) => i18n.getMessage(key) || key;
 
-import _ from "lodash";
 import { mapState } from "pinia";
 import { useSettingStore } from "/src/stores/setting.js";
 import { useAlertStore } from "/src/stores/alert.js";
@@ -195,7 +194,6 @@ export default {
       isTargetShow: null,
       sourceText: "",
       targetText: "",
-      deckPath: "/deck",
 
       currentDeck: [],
       currentCard: null,
@@ -267,14 +265,6 @@ export default {
       this.progressMain = this.deck.getAllProgress();
       this.progressSub = this.deck.getNewProgress();
     },
-    handleFinish() {
-      this.openFinishPopup();
-      this.recordPlayFinish();
-    },
-    recordPlayFinish() {
-      this.setting["deckStatus"].isFin = true;
-    },
-
     handleNoMoreCard() {
       this.openFinishPopup();
     },
@@ -330,9 +320,6 @@ export default {
     },
     openFinishPopup() {
       this.showPopupData(this.finishedPopupInfo);
-    },
-    gotoDeckPage() {
-      this.$router.push(this.deckPath);
     },
     showTarget() {
       if (this.isTargetShow) {

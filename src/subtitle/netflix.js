@@ -7,7 +7,8 @@ import { isSameLanguage, isLangExcluded } from "/src/util/lang.js";
 
 export default class Netflix extends BaseVideo {
   static sitePattern = /^(https:\/\/)(www\.netflix\.com)/;
-  static captionRequestPattern = /^(https:\/\/).*(nflxvideo\.net)\/\?o=1/;
+  // ad-supported plans request the subtitle from /fod?o=1 instead of /?o=1
+  static captionRequestPattern = /^https:\/\/[^\/]*nflxvideo\.net\/(fod)?\?o=1/;
   static baseUrl = "https://www.netflix.com";
 
   static playerSelector = "";
@@ -63,9 +64,6 @@ export default class Netflix extends BaseVideo {
       () => isStale() || this.getPlayer()?.getAudioTrack()
     );
   }
-  static setPlayerCaption(lang) {
-    this.getPlayer().setTimedTextTrack(lang);
-  }
 
   static getOffTrack() {
     var trackList = this.getPlayer()?.getTimedTextTrackList();
@@ -74,9 +72,6 @@ export default class Netflix extends BaseVideo {
       trackList?.find((track) => track.trackId.includes("1;1;0;")) ||
       trackList?.[0];
     return offTrack;
-  }
-  static setPlayerCaptionOff() {
-    this.getPlayer().setTimedTextTrack(this.getOffTrack());
   }
   static checkPlayerCaptionOff() {
     var currentTrack = this.getPlayer().getTextTrack();
@@ -102,10 +97,6 @@ export default class Netflix extends BaseVideo {
   static getVideoId() {
     var videoId = this.getPlayer()?.getMovieId();
     return videoId == null ? undefined : String(videoId);
-  }
-  static extractVideoId(url) {
-    const match = url.match(/\/watch\/(\d+)/);
-    return match ? match[1] : null;
   }
 
   static async interceptCaption() {
@@ -173,9 +164,6 @@ export default class Netflix extends BaseVideo {
 
 
   
-  static async guessSubtitleLang(url, subtitle) {
-    return this.getPlayer()?.getTimedTextTrack()?.bcp47;
-  }
   static async guessVideoLang() {
     return this.getPlayer()?.getAudioTrack()?.bcp47;  
   }
@@ -375,10 +363,6 @@ export default class Netflix extends BaseVideo {
   static mergeSubtitles(sub1Meta, sub2Meta) {
     if (!sub1Meta || !sub2Meta) {
       return null;
-    } else if (!sub1Meta) {
-      return sub2Meta;
-    } else if (!sub2Meta) {
-      return sub1Meta;
     }
 
     var mergedSub = [];

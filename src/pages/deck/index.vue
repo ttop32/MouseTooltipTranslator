@@ -49,9 +49,7 @@
   </popupWindow>
 </template>
 <script>
-import _ from "lodash";
 import { mapState } from "pinia";
-import browser from "webextension-polyfill";
 import * as i18n from "/src/util/i18n.js";
 import { useAlertStore } from "/src/stores/alert.js";
 import { useSettingStore } from "/src/stores/setting.js";

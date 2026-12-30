@@ -187,10 +187,6 @@ export default class Deck {
         util.getDateOrder(card1.scheduledDate, card2.scheduledDate)
       );
   }
-  getAllCard() {
-    return this.setting["historyList"];
-  }
-
   loadDeckMeta() {
     return {
       date: util.getDateNowNoTime(),
@@ -461,14 +457,6 @@ export default class Deck {
     return false;
   }
 
-  checkPlayProgress() {
-    this.setting["cardLen"]["newStart"];
-    this.setting["cardLen"]["reviewStart"];
-    this.setting["cardLen"]["learningStart"];
-
-    return this.setting["cardLen"];
-  }
-
   checkIsNewLoad() {
     return !_.isEqual(
       _.pick(this.loadDeckMeta(), ["date", "tags"]),
@@ -502,8 +490,6 @@ export default class Deck {
     this.setting["historyList"] = [...toRaw(this.setting)["historyList"]];
     return toRaw(this.setting).save();
   }
-  getCheckNextInterval() {}
-
   shuffleList(list) {
     return list
       .map((value) => ({ value, sort: Math.random() }))

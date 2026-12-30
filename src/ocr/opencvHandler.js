@@ -26,11 +26,15 @@ async function segmentBox(request, port, isResize = true) {
 
     //get image
     var canvas1 = await loadImage(request.base64Url);
-    var [canvas1, ratio] = preprocessImage(canvas1, isResize);
-    base64 = canvas1.toDataURL();
+    var isPlain = !mode.includes("useOpencvImg");
+    var [canvas2, ratio] = preprocessImage(canvas1, isResize);
+    base64 = canvas2.toDataURL();
 
     // get bbox from image
-    var { bboxList, preprocessedImage } = detectText(canvas1, mode);
+    var { bboxList, preprocessedImage } = detectText(
+      isPlain ? preprocessImage(canvas1, isResize, true)[0] : canvas2,
+      mode
+    );
 
     if (preprocessedImage && mode.includes("useOpencvImg")) {
       base64 = preprocessedImage;
@@ -424,17 +428,23 @@ function image_resize(src, minSize) {
   var dim = [w, h].map((size) => Math.max(1, Math.round(size * r)));
 
   let dsize = new cv.Size(...dim);
-  cv.resize(src, src, dsize, 0, 0, cv.INTER_AREA);
+  cv.resize(src, src, dsize, 0, 0, r > 1 ? cv.INTER_CUBIC : cv.INTER_AREA);
   return r;
 }
 
-function preprocessImage(canvasIn, isResize) {
+function preprocessImage(canvasIn, isResize, isCleanTone) {
   var canvasOut = document.createElement("canvas");
   var ratio = 1;
   let src = cv.imread(canvasIn);
   let dst = new cv.Mat();
 
   cv.cvtColor(src, src, cv.COLOR_RGBA2GRAY, 0);
+
+  if (isCleanTone) {
+    // screentone dots are gray after a slight blur, letters stay black
+    cv.GaussianBlur(src, src, new cv.Size(3, 3), 0.5);
+    src.convertTo(src, cv.CV_8U, 255 / 80, (-90 * 255) / 80);
+  }
 
   if (isResize) {
     var ratio = image_resize(src, 700);

@@ -1,7 +1,6 @@
 import $ from "jquery";
 import memoize from "memoizee";
 import BaseVideo from "./baseVideo";
-import * as util from "/src/util";
 import { isRtl, isSameLanguage } from "/src/util/lang.js";
 
 // https://terrillthompson.com/648
@@ -30,7 +29,6 @@ export default class Youtube extends BaseVideo {
   static captionBoxSelector = "#movie_player .ytp-caption-segment";
   static listenButtonSelector = ".ytp-subtitles-button";
 
-  static isSubtitleRequestFailed = false;
   static useManualIntercept = true; //interceptor start manually
   static activeVideoId = ""; //video whose caption is being set
   static activateCount = 0;
@@ -101,11 +99,6 @@ export default class Youtube extends BaseVideo {
       ele.loadModule("captions");
     });
   }
-  static unloadCaption() {
-    this.getPlayerApi().each((index, ele) => {
-      ele.unloadModule("captions");
-    });
-  }
   static setPlayerCaption(lang, translationLanguage) {
     this.getPlayerApi().each((index, ele) => {
       ele.setOption("captions", "track", {
@@ -156,7 +149,7 @@ export default class Youtube extends BaseVideo {
       // instead of sticking a global flag that forces every future request
       // cross-origin.
       if (!json) {
-        const res = await this.rawFetch(this.getTrafficSafeUrl(subUrl, true));
+        const res = await this.rawFetch(this.getTrafficSafeUrl(subUrl));
         json = await res.json();
       }
     } catch (error) {
@@ -177,14 +170,11 @@ export default class Youtube extends BaseVideo {
   static isSubtitleEmpty(sub) {
     return !sub?.events?.length;
   }
-  static getTrafficSafeUrl(url, useFallback = this.isSubtitleRequestFailed) {
-    if (useFallback) {
-      const urlObj = new URL(url);
-      urlObj.hostname = "video.google.com";
-      urlObj.pathname = "/timedtext";
-      return urlObj.toString();
-    }
-    return url;
+  static getTrafficSafeUrl(url) {
+    const urlObj = new URL(url);
+    urlObj.hostname = "video.google.com";
+    urlObj.pathname = "/timedtext";
+    return urlObj.toString();
   }
 
   static getTranslatedSubtitleUrl(subUrl, lang) {

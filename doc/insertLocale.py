@@ -231,6 +231,10 @@ i18List = [
     "Current Site Unavailable Title",
     "Current Site Unavailable",
     "LLM Ollama Origins Hint",
+    "OCR Engine",
+    "Downloading OCR Model",
+    "OCR Language Unsupported",
+    "OCR Engine Failed",
 
     "Feed a coffee to the extension devs",
     "Title                                      ",

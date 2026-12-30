@@ -14,6 +14,7 @@ var papagoLangCode = {
   ko: "ko",
   my: "mm",
   pt: "pt",
+  "pt-BR": "pt",
   ru: "ru",
   es: "es",
   th: "th",

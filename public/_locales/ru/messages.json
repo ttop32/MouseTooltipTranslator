@@ -470,6 +470,18 @@
 	"LLM_Ollama_Origins_Hint": {
 		"message": "Ollama blocks browser extensions by default. Start it with OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*"
 	},
+	"OCR_Engine": {
+		"message": "OCR Engine"
+	},
+	"Downloading_OCR_Model": {
+		"message": "Downloading PaddleOCR model..."
+	},
+	"OCR_Language_Unsupported": {
+		"message": "PaddleOCR does not support this OCR language. Using Tesseract."
+	},
+	"OCR_Engine_Failed": {
+		"message": "PaddleOCR could not be used. Using Tesseract."
+	},
 	"Feed_a_coffee_to_the_extension_devs": {
 		"message": "Поддержите разработчиков чашкой кофе"
 	},

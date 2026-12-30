@@ -22,9 +22,8 @@ export default class TTS {
   static noInterrupt = false;
   static isPaused = false; // #124 pause/resume state (owned by background)
 
-  // #124: toggle pause/resume. Covers all 3 engines — chrome.tts (BrowserTTS,
-  // background), and the offscreen HTML <audio> (Bing/Google) + speechSynthesis
-  // (SpeechTTS). Position is preserved by each engine's native pause/resume.
+  // #124: toggle pause/resume. Covers chrome.tts (BrowserTTS, background)
+  // and the offscreen HTML <audio> (Bing/Google/Neural). Position is preserved by each engine's native pause/resume.
   static async pauseResume() {
     this.isPaused = !this.isPaused;
     if (this.isPaused) {

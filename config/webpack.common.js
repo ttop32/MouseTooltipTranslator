@@ -2,17 +2,33 @@
 
 const SizePlugin = require("size-plugin");
 const CopyWebpackPlugin = require("copy-webpack-plugin");
+const TerserPlugin = require("terser-webpack-plugin");
+const CssMinimizerPlugin = require("css-minimizer-webpack-plugin");
 const MiniCssExtractPlugin = require("mini-css-extract-plugin");
 const { VueLoaderPlugin } = require("vue-loader");
+const { DefinePlugin } = require("webpack");
 const PATHS = require("./paths");
 const ComponentsPlugin = require("unplugin-vue-components/webpack").default;
 const AutoImportPlugin = require("unplugin-auto-import/webpack").default;
 const VueRouterPlugin = require("unplugin-vue-router/webpack");
 
 const common = {
+  entry: require("./entry"),
   output: {
     path: PATHS.build,
     filename: "[name].js",
+  },
+  optimization: {
+    minimizer: [
+      new TerserPlugin({
+        terserOptions: {
+          compress: {
+            drop_console: true,
+          },
+        },
+      }),
+      new CssMinimizerPlugin(),
+    ],
   },
   stats: {
     all: false,
@@ -104,6 +120,10 @@ const common = {
       imports: ["vue", "vue-router"],
     }),
     VueRouterPlugin({}),
+    new DefinePlugin({
+      __VUE_OPTIONS_API__: JSON.stringify(true),
+      __VUE_PROD_DEVTOOLS__: JSON.stringify(false),
+    }),
   ],
 };
 

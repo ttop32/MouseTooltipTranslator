@@ -23,7 +23,6 @@
 </template>
 
 <script>
-import browser from "webextension-polyfill";
 import * as i18n from "/src/util/i18n.js";
 import { useSettingStore } from "/src/stores/setting.js";
 import { mapState } from "pinia";

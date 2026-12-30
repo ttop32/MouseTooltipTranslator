@@ -1,16 +1,15 @@
 import $ from "jquery";
-import textfit from "textfit";
 import delay from "delay";
 
 import * as util from "/src/util";
 import TextUtil from "/src/util/text_util.js";
 import tippy, { sticky, hideAll } from "tippy.js";
 import { getRtlDir } from "/src/util/lang.js";
+import * as i18n from "/src/util/i18n.js";
 
 var ocrHistory = {};
 var iFrames = {};
 var ocrResultHistory = {}; // store ocr result to avoid duplicate request
-var translatorHistory = {}; // Store translation history to avoid duplicate translations
 var setting;
 var ocrFrameName = "ocrFrame";
 // var ocrFrameName="ocrFrameDebug"
@@ -18,6 +17,8 @@ var requestTimeout = 1000 * 180;
 var pendingRequests = new Set();
 var overlayCleanups = [];
 var runningRegionOcr = 0;
+var ocrNotice;
+var ocrNoticeTimer;
 const textSimilarityThreshold = 0.8; // Threshold for text similarity
 var textLengthMultiplier = 7; // Multiplier for text length gap filtering
 
@@ -36,7 +37,6 @@ export async function checkImage(x, y, currentSetting, keyDownList) {
   }
   setting = currentSetting;
   ocrHistory[img.src] = img;
-  translatorHistory[img.src] = [];
   ocrResultHistory[img.src] = [];
   var lang = setting["ocrLang"];
   makeLoadingMouseStyle(img);
@@ -60,37 +60,38 @@ async function runImageOcr(img, lang) {
   var base64Url = (
     await Promise.all([
       getBase64Image(img.src),
-      initOCRIframe().then(() => initOCRLibrary(lang)),
+      initOCRIframe().then(() => {
+        if (setting["ocrEngine"] !== "paddle") {
+          initOCRLibrary(lang);
+        }
+      }),
     ])
   )[0];
   // console.log("Execution time: " + (new Date().getTime() - start));
 
-  //pass image for ocr, run both,  ocr with opencv rect, ocr without opencv
-  // auto, no opencv only tesseract
-  // bbox, use opencv and tesseract
-  await Promise.all([
-    processOcr(img.src, lang, base64Url, img, "BLUE", "auto"),
-    processOcr(img.src, lang, base64Url, img, "RED", "bbox_small"),
-    processOcr(img.src, lang, base64Url, img, "GREEN", "bbox"),
-    // processOcr(img.src, lang, base64Url, img, "PURPLE", "bbox_contour_useOpencvImg"),
-    
-    processOcr(
-      img.src,
-      lang,
-      base64Url,
-      img,
-      "ORANGE",
-      "bbox_white_useOpencvImg"
-    ),
-    processOcr(
-      img.src,
-      lang,
-      base64Url,
-      img,
-      "PURPLE",
-      "bbox_black_useOpencvImg"
-    ),
-  ]);
+  var res = await requestPaddleOcr(img.src, lang, base64Url);
+  if (res) {
+    showOcrData(img, res.ocrData, 1);
+    return;
+  }
+
+  // auto: tesseract finds the text, large/dark/bright see enhanceImage
+  // bbox: opencv finds the text
+  var modeList = [
+    "auto",
+    "auto_large",
+    "auto_dark",
+    "bbox_small",
+    "bbox",
+    "bbox_white_useOpencvImg",
+  ];
+  // white letters over a photo, vertical text (manga) gains nothing from it
+  if (!lang.includes("vert")) {
+    modeList.push("auto_bright");
+  }
+  await Promise.all(
+    modeList.map((mode) => processOcr(img, lang, base64Url, mode))
+  );
 }
 
 export function removeAllOcrEnv() {
@@ -98,14 +99,17 @@ export function removeAllOcrEnv() {
     makeNormalMouseStyle(ocrHistory[key]);
   }
   resetOcrFrame();
+  if (!runningRegionOcr) {
+    hideOcrNotice();
+  }
   removeOcrBlock();
   ocrHistory = {};
   hideAll({ duration: 0 });
   ocrResultHistory = {};
-  translatorHistory = {};
 }
 
-async function processOcr(mainUrl, lang, base64Url, img, color, mode = "auto") {
+async function processOcr(img, lang, base64Url, mode) {
+  var mainUrl = img.src;
   if (!base64Url) {
     return;
   }
@@ -126,7 +130,7 @@ async function processOcr(mainUrl, lang, base64Url, img, color, mode = "auto") {
   await Promise.all(
     bboxList.map(async (bbox) => {
       var res = await requestOcr(mainUrl, lang, [bbox], base64Url, mode);
-      showOcrData(img, res.ocrData, ratio, color);
+      showOcrData(img, res.ocrData, res.ratio || ratio);
     })
   );
 }
@@ -199,13 +203,84 @@ async function requestOcr(mainUrl, lang, bboxList, base64Url, mode) {
   return res;
 }
 
+// PaddleOCR finds the text lines by itself, so no opencv boxes are needed.
+// Returns nothing when tesseract has to do the job.
+async function requestPaddleOcr(mainUrl, lang, base64Url) {
+  if (setting["ocrEngine"] !== "paddle" || !base64Url) {
+    return;
+  }
+  var type;
+  try {
+    var res = await postMessage(
+      { type: "ocr", mainUrl, lang, base64Url, mode: "paddle" },
+      ({ loaded, total }) =>
+        showOcrNotice(
+          (i18n.getMessage("Downloading_OCR_Model") ||
+            "Downloading PaddleOCR model...") +
+            ` ${Math.floor((loaded / total) * 100)}%`
+        )
+    );
+    type = res.type;
+  } catch (err) {
+    if (err.message === "ocr canceled") {
+      throw err;
+    }
+    console.log(err);
+  }
+  if (type === "ocrSuccess") {
+    hideOcrNotice();
+    return res;
+  }
+  showOcrNotice(
+    type === "ocrUnsupported"
+      ? i18n.getMessage("OCR_Language_Unsupported") ||
+          "PaddleOCR does not support this OCR language. Using Tesseract."
+      : i18n.getMessage("OCR_Engine_Failed") ||
+          "PaddleOCR could not be used. Using Tesseract.",
+    5000
+  );
+}
+
+function showOcrNotice(text, duration) {
+  if (!ocrNotice) {
+    ocrNotice = $("<div/>", {
+      class: "notranslate",
+      role: "status",
+      css: {
+        position: "fixed",
+        bottom: "16px",
+        left: "50%",
+        transform: "translateX(-50%)",
+        zIndex: 2147483647,
+        padding: "6px 14px",
+        borderRadius: "8px",
+        background: "rgba(15, 23, 42, 0.9)",
+        color: "#fff",
+        font: "500 13px/1.4 system-ui, sans-serif",
+        pointerEvents: "none",
+      },
+    }).appendTo(document.documentElement);
+  }
+  ocrNotice.text(text);
+  clearTimeout(ocrNoticeTimer);
+  if (duration) {
+    ocrNoticeTimer = setTimeout(hideOcrNotice, duration);
+  }
+}
+
+function hideOcrNotice() {
+  clearTimeout(ocrNoticeTimer);
+  ocrNotice?.remove();
+  ocrNotice = null;
+}
+
 async function requestOcrInit(lang, mode) {
   return await postMessage({ type: "init", lang, mode });
 }
 
 // The request is addressed to the extension origin, so it is dropped if the page
 // swapped the frame, and the answer comes back on a port the page never sees.
-function postMessage(data) {
+function postMessage(data, onProgress) {
   return new Promise((resolve, reject) => {
     var { port1, port2 } = new MessageChannel();
     var finish = (settle, value) => {
@@ -215,9 +290,18 @@ function postMessage(data) {
       settle(value);
     };
     var cancel = () => finish(reject, new Error("ocr canceled"));
-    var timer = setTimeout(cancel, requestTimeout);
+    var expire = () => finish(reject, new Error("ocr timeout"));
+    var timer = setTimeout(expire, requestTimeout);
     pendingRequests.add(cancel);
-    port1.onmessage = (e) => finish(resolve, e.data);
+    port1.onmessage = (e) => {
+      if (e.data.type === "ocrProgress") {
+        clearTimeout(timer);
+        timer = setTimeout(expire, requestTimeout);
+        onProgress(e.data);
+        return;
+      }
+      finish(resolve, e.data);
+    };
     try {
       iFrames[ocrFrameName].frame.contentWindow.postMessage(
         data,
@@ -239,45 +323,57 @@ async function getBase64Image(url) {
 }
 
 // show ocr result ==============================
-async function showOcrData(img, ocrData, ratio, color) {
+async function showOcrData(img, ocrData, ratio) {
   var textBoxList = getTextBoxList(ocrData);
   textBoxList.forEach((textBox) => adjustTextBoxBbox(textBox, ratio));
 
   showTooltipBoxes(img, textBoxList);
-  // createOcrTextBlocks(img, textBoxList, color);
 }
 
 async function showTooltipBoxes(img, textBoxList) {
-  var filteredTextBoxList = filterDuplicateOcr(img, textBoxList);
+  if (!ocrResultHistory[img.src]) {
+    return; // ocr was reset meanwhile
+  }
+  var filteredTextBoxList = filterDuplicateOcr(
+    ocrResultHistory[img.src],
+    textBoxList
+  );
 
   for (var textBox of filteredTextBoxList) {
     var { targetText, targetLang, isBroken } =
       (await translateWithOCRVendor(textBox["text"])) || {};
-    if (!translatorHistory[img.src]) {
+    var history = ocrResultHistory[img.src];
+    if (!history?.includes(textBox)) {
       return; // ocr was reset while translating
     }
-    if (isBroken || !targetText || targetText.length < 2) {
-      continue; // Skip if translation is empty or too short
-    }
-
-    const isAlreadyTranslated = translatorHistory[img.src].some(
-      (prevTargetText) => {
-        return (
-          calculateTextSimilarity(prevTargetText, targetText) >
-          textSimilarityThreshold
-        );
-      }
-    );
-
-    // Filter large translate text length gap
     if (
-      targetText.length > textBox["text"].length * textLengthMultiplier ||
-      isAlreadyTranslated
+      textBox.isReplaced ||
+      isBroken ||
+      !targetText ||
+      targetText.length < 2 || // Skip if translation is empty or too short
+      // Filter large translate text length gap
+      targetText.length > textBox["text"].length * textLengthMultiplier
     ) {
       continue;
     }
 
-    translatorHistory[img.src].push(targetText);
+    const isAlreadyTranslated = history.some(
+      (prev) =>
+        prev.targetText &&
+        !prev.isReplaced &&
+        !textBox.replaces.includes(prev) &&
+        calculateTextSimilarity(prev.targetText, targetText) >
+          textSimilarityThreshold
+    );
+    if (isAlreadyTranslated) {
+      continue;
+    }
+
+    textBox.replaces.forEach((prev) => {
+      prev.isReplaced = true;
+      prev.remove?.();
+    });
+    textBox.targetText = targetText;
     addTooltipBox(img, textBox, targetText, targetLang);
   }
 }
@@ -308,38 +404,36 @@ function calculateTextSimilarity(text1, text2) {
   return 1 - levenshteinDistance / maxLen;
 }
 
-function filterDuplicateOcr(img, textBoxList) {
-  // Ensure ocrResultHistory exists for the image
-  const bboxThreshold = 15; // Threshold for bounding box similarity (bbox is a common term in OCR)
-
-  if (!ocrResultHistory[img.src]) {
-    return []; // ocr was reset meanwhile
-  }
-
-  // Filter out text boxes that are similar to previous history
-  const filteredTextBoxList = textBoxList.filter((textBox) => {
-    const isSimilar = ocrResultHistory[img.src].some((prevTextBox) => {
-      // Check bounding box similarity
-      const isBboxSimilar = // bbox is a common term in OCR
-        Math.abs(prevTextBox.bbox.x0 - textBox.bbox.x0) < bboxThreshold && // bbox is a common term in OCR
-        Math.abs(prevTextBox.bbox.y0 - textBox.bbox.y0) < bboxThreshold &&
-        Math.abs(prevTextBox.bbox.x1 - textBox.bbox.x1) < bboxThreshold &&
-        Math.abs(prevTextBox.bbox.y1 - textBox.bbox.y1) < bboxThreshold;
-
-      // Check text similarity
-      const isTextSimilar =
-        calculateTextSimilarity(prevTextBox.text, textBox.text) >
-        textSimilarityThreshold;
-
-      return isBboxSimilar || isTextSimilar; // bbox is a common term in OCR
-    });
-
-    return !isSimilar;
+// several passes read the same image, keep the most confident one per place
+export function filterDuplicateOcr(history, textBoxList) {
+  return textBoxList.filter((textBox) => {
+    var current = history.filter((prev) => !prev.isReplaced);
+    textBox.replaces = current.filter((prev) =>
+      isSamePlace(prev.bbox, textBox.bbox)
+    );
+    var isDuplicate = textBox.replaces.length
+      ? textBox.replaces.some((prev) => prev.confidence >= textBox.confidence)
+      : current.some(
+          (prev) =>
+            calculateTextSimilarity(prev.text, textBox.text) >
+            textSimilarityThreshold
+        );
+    if (!isDuplicate) {
+      history.push(textBox);
+    }
+    return !isDuplicate;
   });
+}
 
-  // Update ocrResultHistory with the new OCR data
-  ocrResultHistory[img.src] = ocrResultHistory[img.src].concat(textBoxList);
-  return filteredTextBoxList;
+// one box covers most of the other, such as a single line of a bubble
+export function isSamePlace(a, b) {
+  var width = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+  var height = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+  return (
+    width > 0 &&
+    height > 0 &&
+    width * height > 0.5 * Math.min(getBboxSize(a), getBboxSize(b))
+  );
 }
 
 function adjustTextBoxBbox(textBox, ratio) {
@@ -447,11 +541,12 @@ function addTooltipBox(img, textBox, text, targetLang) {
     });
   };
   $(window).on("resize", onResize);
-  overlayCleanups.push(() => {
+  textBox.remove = () => {
     $(window).off("resize", onResize);
     instance.destroy();
     tooltipTarget.remove();
-  });
+  };
+  overlayCleanups.push(textBox.remove);
 }
 
 function getTextBoxList(ocrData) {
@@ -478,53 +573,9 @@ function getTextBoxList(ocrData) {
   return textBoxList;
 }
 
-function createOcrTextBlocks(img, textBoxList, color) {
-  for (var textBox of textBoxList) {
-    createOcrTextBlock(img, textBox, color);
-  }
-}
-
-async function createOcrTextBlock(img, textBox, color) {
-  // console.log(textBox);
-  //init bbox
-  var $div = $("<div/>", {
-    class: "ocr_text_div notranslate",
-    css: {
-      border: "2px solid " + color,
-    },
-    text: textBox["text"],
-  }).appendTo(img.parentElement);
-
-  // change z-index
-  var zIndex =
-    Math.max(0, 100000 - getBboxSize(textBox["bbox"])) + textBox["confidence"];
-  $div.css("z-index", zIndex);
-
-  //set box position and szie
-  setLeftTopWH(img, textBox["bbox"], $div);
-  $(window).on("resize", (e) => {
-    setLeftTopWH(img, textBox["bbox"], $div);
-    // textfit($div);
-  });
-
-  //set text font size
-  await delay(100);
-  textfit($div, { alignHoriz: true, multiLine: true, reProcess: false });
-}
-
 function getBboxSize(bbox) {
   return (bbox["x1"] - bbox["x0"]) * (bbox["y1"] - bbox["y0"]);
 }
-function setLeftTopWH(img, bbox, $div) {
-  const { left, top, width, height } = calculateImgSegBoxSize(img, bbox);
-  $div.css({
-    left: left + "px",
-    top: top + "px",
-    width: width + "px",
-    height: height + "px",
-  });
-}
-
 function calculateImgSegBoxSize(img, bbox) {
   const offsetLeft = img.offsetLeft;
   const offsetTop = img.offsetTop;
@@ -549,7 +600,6 @@ function filterOcrText(text) {
 
 //  remove ocr ==================
 function removeOcrBlock() {
-  $(".ocr_text_div").remove();
   overlayCleanups.forEach((cleanup) => cleanup());
   overlayCleanups = [];
 }
@@ -591,6 +641,32 @@ async function translateWithOCRVendor(text) {
   );
 }
 
+// A clean region is read once; an unsure result is read again in other ways
+async function requestRegionOcr(mainUrl, lang, base64Url) {
+  var best = await requestOcr(mainUrl, lang, [[]], base64Url, "auto");
+  for (var mode of ["auto_large", "auto_dark", "auto_bright"]) {
+    if (getConfidence(best) >= 90) {
+      break;
+    }
+    var res = await requestOcr(mainUrl, lang, [[]], base64Url, mode);
+    if (getConfidence(res) > getConfidence(best)) {
+      best = res;
+    }
+  }
+  return best;
+}
+
+export function getConfidence(res) {
+  var blocks = (res.ocrData || []).flatMap(({ data }) => data?.blocks || []);
+  var length = 0;
+  var sum = 0;
+  for (var { text, confidence } of blocks) {
+    length += text.trim().length;
+    sum += text.trim().length * confidence;
+  }
+  return length ? sum / length : 0;
+}
+
 // Recognize text from a cropped viewport region data URL (Region / Snipping OCR)
 export async function recognizeBase64Region(base64Url, currentSetting) {
   if (!base64Url) return "";
@@ -600,7 +676,10 @@ export async function recognizeBase64Region(base64Url, currentSetting) {
   let res;
   try {
     await initOCRIframe();
-    res = await requestOcr("region-" + Date.now(), lang, [[]], base64Url, "auto");
+    const mainUrl = "region-" + Date.now();
+    res =
+      (await requestPaddleOcr(mainUrl, lang, base64Url)) ||
+      (await requestRegionOcr(mainUrl, lang, base64Url));
     if (res.type === "ocrFail") {
       throw new Error("ocr failed");
     }
