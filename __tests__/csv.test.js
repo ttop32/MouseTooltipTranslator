@@ -1,4 +1,4 @@
-import { parseCsv, toCsv } from "../src/util/csv.js";
+import { parseCsv, toAnkiText, toCsv } from "../src/util/csv.js";
 
 test("round trips text with separators, quotes and line breaks", () => {
   const rows = [
@@ -23,4 +23,19 @@ test("keeps a quote in the middle of an unquoted field", () => {
 
 test("writes missing values as empty", () => {
   expect(toCsv([[undefined, null, 0]])).toBe(",,0");
+});
+
+test("anki file puts the original text first and keeps tabs and line breaks in a cell", () => {
+  const lines = toAnkiText([
+    { sourceText: 'say "hi"', targetText: "a\tb\nc", dict: null, group: "My Words" },
+  ]);
+  expect(lines).toBe(
+    [
+      "#separator:tab",
+      "#html:false",
+      "#columns:Source\tTranslation\tDictionary\tTags",
+      "#tags column:4",
+      '"say ""hi"""\t"a\tb\nc"\t""\t"My_Words"',
+    ].join("\n")
+  );
 });

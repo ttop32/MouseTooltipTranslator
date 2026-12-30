@@ -39,9 +39,29 @@ export async function checkImage(x, y, currentSetting, keyDownList) {
   ocrResultHistory[img.src] = [];
   var lang = setting["ocrLang"];
   makeLoadingMouseStyle(img);
+  // with "Always" every image under the mouse is read, so stay quiet
+  var showsNotice = setting["keyDownOCR"] !== "always";
+  var results = ocrResultHistory[img.src];
+  var noticeTimer = setTimeout(() => {
+    if (showsNotice) {
+      showNotice(i18n.getMessage("Reading_image_text") || "Reading image text");
+    }
+  }, 1000);
 
   try {
     await runImageOcr(img, lang);
+    clearTimeout(noticeTimer);
+    if (showsNotice && results === ocrResultHistory[img.src]) {
+      if (results.length) {
+        hideNotice();
+      } else {
+        showNotice(
+          i18n.getMessage("No_text_found_with_this_OCR_language") ||
+            "No text found with this OCR language",
+          5000
+        );
+      }
+    }
   } catch (err) {
     console.log(err);
     resetOcrFrame();
@@ -49,6 +69,7 @@ export async function checkImage(x, y, currentSetting, keyDownList) {
     var history = ocrHistory;
     setTimeout(() => delete history[img.src], 3000);
   } finally {
+    clearTimeout(noticeTimer);
     makeNormalMouseStyle(img);
   }
 }
@@ -311,6 +332,9 @@ async function showTooltipBoxes(img, textBoxList) {
     var history = ocrResultHistory[img.src];
     if (!history?.includes(textBox)) {
       return; // ocr was reset while translating
+    }
+    if (isBroken && targetText) {
+      showNotice(targetText, 5000);
     }
     if (
       textBox.isReplaced ||

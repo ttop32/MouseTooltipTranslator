@@ -48,6 +48,7 @@ const byteLen = (text) => encoder.encode(text).length;
 export async function togglePageTranslate(setting) {
   if (busy) {
     cancelled = true;
+    revertPage();
     return;
   }
   busy = true;
@@ -62,6 +63,10 @@ export async function togglePageTranslate(setting) {
   } finally {
     busy = false;
   }
+}
+
+export function isPageTranslated() {
+  return isTranslated;
 }
 
 export function cleanupPageTranslate() {

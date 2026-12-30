@@ -24,7 +24,19 @@
           variant="underlined"
           hide-details
         ></v-select>
+        <v-text-field
+          v-model="searchText"
+          :label='$t("Search")'
+          prepend-inner-icon="mdi-magnify"
+          density="compact"
+          variant="underlined"
+          hide-details
+          clearable
+        ></v-text-field>
         <span class="saved-count text-body-small text-medium-emphasis">
+          <template v-if="displayList.length !== savedList.length">
+            {{ displayList.length.toLocaleString() }} /
+          </template>
           {{ savedList.length.toLocaleString() }} /
           {{ maxSaved.toLocaleString() }}
         </span>
@@ -99,7 +111,7 @@
         <tbody>
           <tr v-if="!displayList.length">
             <td :colspan="columns.length + 2" class="text-center text-disabled py-6">
-              {{ $t("No_saved_words_yet") }}
+              {{ savedList.length ? $t("No_results") : $t("No_saved_words_yet") }}
             </td>
           </tr>
           <tr v-for="row in pagedRows" :key="row.no">
@@ -235,7 +247,13 @@ import * as i18n from "/src/util/i18n.js";
 import { useAlertStore } from "/src/stores/alert.js";
 import { useSettingStore } from "/src/stores/setting.js";
 import { settingDict } from "/src/util/setting_default.js";
-import { downloadCsv, parseCsv, toCsv } from "/src/util/csv.js";
+import {
+  downloadCsv,
+  downloadText,
+  parseCsv,
+  toAnkiText,
+  toCsv,
+} from "/src/util/csv.js";
 
 const t = (key) => i18n.getMessage(key) || key;
 
@@ -264,6 +282,7 @@ export default {
       page: 1,
       itemsPerPage: 20,
       groupFilter: null, // null = all groups
+      searchText: "",
       sortKey: "date",
       sortDesc: true, // newest first by default
       // data columns (in table order); headers are click-to-sort
@@ -300,6 +319,12 @@ export default {
           title: t("Download_CSV"),
           icon: "mdi-download",
           func: this.downloadCSV,
+        },
+        anki: {
+          name: "anki",
+          title: t("Export_for_Anki"),
+          icon: "mdi-cards-outline",
+          func: this.downloadAnki,
         },
       },
     };
@@ -342,9 +367,12 @@ export default {
       return [{ title: t("All"), value: null }, ...this.groupSelectOptions];
     },
     filteredList() {
-      if (this.groupFilter == null) return this.savedList;
+      const query = (this.searchText || "").trim().toLowerCase();
       return this.savedList.filter(
-        (item) => (item.groupId ?? DEFAULT_GROUP_ID) === this.groupFilter
+        (item) =>
+          (this.groupFilter == null ||
+            (item.groupId ?? DEFAULT_GROUP_ID) === this.groupFilter) &&
+          `${item.sourceText}\n${item.targetText}`.toLowerCase().includes(query)
       );
     },
     // filtered + sorted; drives both the board and the CSV export
@@ -392,6 +420,9 @@ export default {
       if (this.page > newCount) this.page = newCount;
     },
     groupFilter() {
+      this.page = 1;
+    },
+    searchText() {
       this.page = 1;
     },
     sortKey() {
@@ -612,6 +643,14 @@ export default {
         0,
         MAX_SAVED
       );
+    },
+    // only the words on the board: the chosen group and search
+    downloadAnki() {
+      const rows = this.displayList.map((item) => ({
+        ...item,
+        group: this.getGroupName(item.groupId),
+      }));
+      downloadText(toAnkiText(rows), "Mouse_Tooltip_Translator_Anki.txt");
     },
     downloadCSV() {
       const groupName =

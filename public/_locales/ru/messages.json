@@ -689,6 +689,36 @@
 	"Translating": {
 		"message": "Translating"
 	},
+	"Translate_this_page": {
+		"message": "Translate this page"
+	},
+	"Show_original": {
+		"message": "Show original"
+	},
+	"Pause_on_this_page": {
+		"message": "Pause on this page"
+	},
+	"Resume_on_this_page": {
+		"message": "Resume on this page"
+	},
+	"Reading_image_text": {
+		"message": "Reading image text"
+	},
+	"No_text_found_with_this_OCR_language": {
+		"message": "No text found with this OCR language"
+	},
+	"Drag_to_select_region_for_OCR": {
+		"message": "Drag to select region for OCR"
+	},
+	"Search": {
+		"message": "Search"
+	},
+	"No_results": {
+		"message": "No results"
+	},
+	"Export_for_Anki": {
+		"message": "Export for Anki"
+	},
 	"Import_CSV": {
 		"message": "Импорт CSV"
 	},

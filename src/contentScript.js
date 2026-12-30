@@ -51,6 +51,7 @@ import {
 } from "/src/event/tooltipStyle.js";
 import {
   togglePageTranslate,
+  isPageTranslated,
   cleanupPageTranslate,
 } from "/src/event/pageTranslate.js";
 
@@ -1095,6 +1096,18 @@ function addMsgListener() {
     var text = message.type == "getSelectionText" && getSelectionText();
     if (text) {
       return Promise.resolve({ text });
+    }
+    // buttons of the popup, answered by the top frame only
+    if (window === window.top) {
+      if (message.type == "translatePage") {
+        togglePageTranslate(setting);
+      }
+      if (/^(translatePage|getPageState)$/.test(message.type)) {
+        return Promise.resolve({
+          isEnabled: !extensionDisabled,
+          isTranslated: isPageTranslated(),
+        });
+      }
     }
   });
 }

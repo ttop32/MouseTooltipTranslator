@@ -8,6 +8,7 @@
 import * as util from "/src/util";
 import { recognizeBase64Region } from "/src/ocr/ocrView.js";
 import { getRtlDir } from "/src/util/lang.js";
+import * as i18n from "/src/util/i18n.js";
 
 const OVERLAY_ID = "mtt-region-ocr-overlay";
 const RESULT_ID = "mtt-region-ocr-result";
@@ -136,7 +137,9 @@ export function startRegionOcr(setting) {
 
   const hint = document.createElement("div");
   hint.className = "mtt-region-hint";
-  hint.textContent = "Drag to select region for OCR · Esc to cancel";
+  hint.textContent =
+    i18n.getMessage("Drag_to_select_region_for_OCR") ||
+    "Drag to select region for OCR · Esc to cancel";
   overlay.appendChild(hint);
 
   const box = document.createElement("div");
@@ -228,7 +231,9 @@ async function runRegionCaptureAndOcr(rect, setting) {
     const ocrText = await recognizeBase64Region(croppedDataUrl, setting);
     if (!ocrText || !ocrText.trim()) {
       showResultCard(rect, {
-        error: "No text detected in the selected region.",
+        error:
+          i18n.getMessage("No_text_found_with_this_OCR_language") ||
+          "No text found with this OCR language",
       });
       return;
     }
@@ -344,7 +349,8 @@ function showResultCard(rect, state) {
   if (state.loading) {
     const loadingEl = document.createElement("div");
     loadingEl.className = "mtt-region-translated";
-    loadingEl.textContent = "Recognizing & translating region...";
+    loadingEl.textContent =
+      i18n.getMessage("Reading_image_text") || "Reading image text";
     body.appendChild(loadingEl);
   } else if (state.error) {
     const errEl = document.createElement("div");

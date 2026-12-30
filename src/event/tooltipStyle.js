@@ -176,7 +176,6 @@ export function getSubtitleStyle(setting) {
       transition: opacity 0.7s ease-in-out;
     }
     .ytp-caption-segment{
-      color: white !important;
       text-shadow: 1px 1px 2px black !important;
       ${setting["subtitleBackground"] === "false"
         ? "backdrop-filter: none !important; background: transparent !important;"

@@ -39,6 +39,28 @@
       </template>
     </v-toolbar>
 
+    <!-- actions for the web page the popup was opened on -->
+    <div v-if="pageState" class="page-actions">
+      <v-btn
+        variant="tonal"
+        color="primary"
+        size="small"
+        :prepend-icon="pageState.isTranslated ? 'mdi-undo' : 'mdi-translate'"
+        @click="translatePage"
+      >
+        {{ pageState.isTranslated ? $t("Show_original") : $t("Translate_this_page") }}
+      </v-btn>
+      <v-btn
+        variant="tonal"
+        size="small"
+        :color="pageState.isEnabled ? undefined : 'error'"
+        prepend-icon="mdi-power"
+        @click="toggleOnPage"
+      >
+        {{ pageState.isEnabled ? $t("Pause_on_this_page") : $t("Resume_on_this_page") }}
+      </v-btn>
+    </div>
+
     <!-- Wrapped Multi-Row Pill Navigation (all tabs visible at once, zero arrow scrolling) -->
     <div v-if="navLayout === 'wrap'" class="wrap-nav-bar">
       <button
@@ -628,6 +650,7 @@ export default {
       llmFetchError: "",
       llmFetchErrorShown: false,
       // "What's New" dialog (shown after an update)
+      pageState: null, // null when the popup is not over a web page
       showWhatsNew: false,
       whatsNewLoading: true,
       whatsNewLog: "",
@@ -637,6 +660,7 @@ export default {
     };
   },
   async mounted() {
+    this.loadPageState();
     await this.addTtsVoiceTabOption();
     await this.addFontFamilyOption();
     await this.waitSettingLoad();
@@ -737,6 +761,30 @@ export default {
       } else {
         this.$router.push(iconData.path);
       }
+    },
+    // the message goes to every frame, the top frame answers
+    async sendToPage(message) {
+      try {
+        const [tab] = await browser.tabs.query({
+          active: true,
+          currentWindow: true,
+        });
+        return await browser.tabs.sendMessage(tab.id, message);
+      } catch (e) {
+        return null; // no content script there
+      }
+    },
+    async loadPageState() {
+      const state = await this.sendToPage({ type: "getPageState" });
+      this.pageState = state?.isEnabled == null ? null : state;
+    },
+    async translatePage() {
+      this.pageState = await this.sendToPage({ type: "translatePage" });
+    },
+    async toggleOnPage() {
+      const enabled = !this.pageState.isEnabled;
+      await this.sendToPage({ type: "toggleEnable", enabled });
+      await this.loadPageState();
     },
     async getCurrentTabUrl() {
       const tabs1 = await browser.tabs.query({ active: true, currentWindow: true });
@@ -1113,6 +1161,13 @@ export default {
 }
 .settings-header {
   flex: none;
+  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+.page-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  padding: 8px 12px;
   border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
 .main-layout-shell {

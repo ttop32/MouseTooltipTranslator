@@ -55,9 +55,29 @@ export function parseCsv(text) {
   return rows;
 }
 
+// tab separated file with the header lines anki reads when importing.
+// Anki finds duplicates by the first column, so it is the original text.
+export function toAnkiText(rows) {
+  var quote = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+  var toTag = (value) => String(value ?? "").trim().replace(/\s+/g, "_");
+  return [
+    "#separator:tab",
+    "#html:false",
+    "#columns:Source\tTranslation\tDictionary\tTags",
+    "#tags column:4",
+    ...rows.map(({ sourceText, targetText, dict, group }) =>
+      [sourceText, targetText, dict, toTag(group)].map(quote).join("\t")
+    ),
+  ].join("\n");
+}
+
 export function downloadCsv(content, filename) {
+  downloadText("\uFEFF" + content, filename, "text/csv");
+}
+
+export function downloadText(content, filename, type = "text/plain") {
   var url = URL.createObjectURL(
-    new Blob(["\uFEFF" + content], { type: "text/csv;charset=utf-8" })
+    new Blob([content], { type: `${type};charset=utf-8` })
   );
   var link = document.createElement("a");
   link.href = url;

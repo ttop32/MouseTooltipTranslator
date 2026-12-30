@@ -40,6 +40,10 @@ English, Russian, Japanese, Chinese and so on
   - Fix the Auto Read control bar showing the wrong pause state, and "+" slowing down a language that is set faster than 2.0
   - Image OCR now translates with the chosen translator. Engines other than Google and Bing were silently replaced by Google
   - Fix the side panel showing a translation error as if it were the translation
+  - Add "Translate this page" and "Pause on this page" buttons to the popup
+  - Image OCR says when it is reading and when it finds no text
+  - Add a search box and an Anki export to Saved Words
+  - Dual subtitles follow the font color set in YouTube
   - Fix Netflix dual subtitles not appearing on plans that load subtitles from a different address
   - Fix saved words disappearing when a word was saved while the word list was open, and settings being lost or overwritten when several pages were open
   - Fix the first translation failing after the browser had been idle
