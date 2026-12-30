@@ -378,9 +378,7 @@ export default class Youtube extends BaseVideo {
       var newEvent = {
         tStartMs: event.tStartMs,
         dDurationMs: event.dDurationMs,
-        // only override style for RTL; LTR keeps the previous default so its
-        // rendering is byte-for-byte unchanged.
-        ...(rtl ? { wsWinStyleId: 2 } : {}),
+        wsWinStyleId: rtl ? 2 : 1,
         // preserve inline <font color> styling as json3 pens so the color
         // renders, instead of leaking the tag as text or stripping the color.
         segs: this.buildColoredSegs(oneLineSub, pens),
@@ -470,9 +468,7 @@ export default class Youtube extends BaseVideo {
       wsWinStyles: [
         {},
         {
-          mhModeHint: 2,
-          juJustifCode: 0, //ltr
-          sdScrollDir: 3,
+          juJustifCode: 2, //center, lines of a dual subtitle differ in length
         },
         {
           mhModeHint: 2,
@@ -483,29 +479,82 @@ export default class Youtube extends BaseVideo {
     };
   }
 
+  // Both tracks are cut at different places, and auto-generated translations
+  // leave some lines empty. So every translated line goes to the source line it
+  // overlaps most, and source lines that share one translation become one cue.
   static mergeSubtitles(sub1, sub2) {
-    // Stack the translated line under each source line, paired by time overlap
-    // via the shared BaseVideo.findMostOverlappingLine (see it for why overlap,
-    // not the old midpoint-distance metric). Push a FRESH seg each time — never
-    // mutate/share sub2's seg object: prepending "\n" in place and pushing the
-    // same reference made the translation accumulate blank lines and duplicate
-    // across events, which showed up as bunched-up dual subtitles.
-    for (let event of sub1.events) {
-      var best = this.findMostOverlappingLine(
-        event.tStartMs,
-        event.tStartMs + event.dDurationMs,
-        sub2.events,
-        (l) => l.tStartMs,
-        (l) => l.tStartMs + l.dDurationMs
-      );
-      if (best) {
-        // join all of the target's segs (it may be multi-seg when colored) and
-        // append as a plain line under the source (which keeps its colored segs).
-        var targetText = best.segs.map((s) => s.utf8).join("");
-        event.segs.push({ utf8: "\n" + targetText });
+    var getEnd = (line) => line.tStartMs + line.dDurationMs;
+    // both lists are in time order, so lines that already ended are skipped
+    var createFinder = (candidates) => {
+      var first = 0;
+      return (line) => {
+        while (candidates[first] && getEnd(candidates[first]) <= line.tStartMs) {
+          first++;
+        }
+        var best = null;
+        var bestOverlap = 0;
+        for (var i = first; candidates[i]?.tStartMs < getEnd(line); i++) {
+          var overlap =
+            Math.min(getEnd(line), getEnd(candidates[i])) -
+            Math.max(line.tStartMs, candidates[i].tStartMs);
+          if (overlap > bestOverlap) {
+            bestOverlap = overlap;
+            best = candidates[i];
+          }
+        }
+        return best;
+      };
+    };
+    var findSource = createFinder(sub1.events);
+    var findTarget = createFinder(sub2.events);
+
+    var targetMap = new Map();
+    for (var target of sub2.events) {
+      var source = findSource(target);
+      if (source) {
+        targetMap.set(source, [...(targetMap.get(source) || []), target]);
       }
     }
-    return sub1;
+
+    var cues = [];
+    for (var event of sub1.events) {
+      var targets = targetMap.get(event) || [findTarget(event)];
+      var text = this.joinTargetText(targets.filter(Boolean));
+      var prev = cues[cues.length - 1];
+      var sameText = prev && (!text || !prev.text || text == prev.text);
+      if (sameText && this.isJoinable(prev.event, event)) {
+        prev.text = prev.text || text;
+        prev.event.segs.push({ utf8: " " }, ...event.segs);
+        prev.event.dDurationMs = getEnd(event) - prev.event.tStartMs;
+      } else {
+        cues.push({ event, text });
+      }
+    }
+    for (var cue of cues) {
+      if (cue.text) {
+        cue.event.segs.push({ utf8: "\n" + cue.text });
+      }
+    }
+    return { ...sub1, events: cues.map((cue) => cue.event) };
+  }
+  static getEventText(event) {
+    return event.segs.map((s) => s.utf8).join("");
+  }
+  // a cue split by splitNestedEvent repeats its lines
+  static joinTargetText(targets) {
+    var texts = targets.map((target) => this.getEventText(target));
+    if (texts.length < 2) return texts[0] || "";
+    return [...new Set(texts.flatMap((text) => text.split("\n")))].join(" ");
+  }
+  static isJoinable(prev, next) {
+    var prevText = this.getEventText(prev);
+    var nextText = this.getEventText(next);
+    return (
+      next.tStartMs - (prev.tStartMs + prev.dDurationMs) < 500 &&
+      next.tStartMs + next.dDurationMs - prev.tStartMs <= 8000 &&
+      prevText.length + nextText.length <= 120 &&
+      !prevText.split("\n").some((line) => nextText.split("\n").includes(line))
+    );
   }
   // metadata getter ===============================
   static isVideoUrl(url) {

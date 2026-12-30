@@ -33,6 +33,7 @@ English, Russian, Japanese, Chinese and so on
   - Fix YouTube subtitles showing the whole transcript at once (contributed by [celson](https://github.com/celson), #384, #388)
   - Fix subtitle languages getting mixed up when moving between videos on YouTube, Netflix and broadcaster sites
   - Fix YouTube dual subtitles using a wrong source language on dubbed videos (#372)
+  - Fix YouTube dual subtitles pairing a line with the wrong or a repeated translation, dropping some translated lines, and showing the two lines out of line with each other. Both are now centered
   - Fix Netflix dual subtitles not appearing on plans that load subtitles from a different address
   - Fix saved words disappearing when a word was saved while the word list was open, and settings being lost or overwritten when several pages were open
   - Fix the first translation failing after the browser had been idle

@@ -157,6 +157,7 @@ export function getSubtitleStyle(setting) {
     .caption-visual-line{
       display: flex  !important;
       align-items: stretch  !important;
+      justify-content: center !important;
     }
     .caption-visual-line, .ytp-caption-segment {
       unicode-bidi: plaintext !important; /* each line follows its own language */
@@ -168,6 +169,8 @@ export function getSubtitleStyle(setting) {
       background: transparent !important;
       box-shadow: rgba(50, 50, 93, 0.25) 0px 30px 60px -12px inset, rgba(0, 0, 0, 0.3) 0px 18px 36px -18px inset;
       display: inline-block;
+      width: 2em;
+      margin-right: -2em; /* the drag handle must not push the first line off center */
       vertical-align: top;
       opacity:0;
       transition: opacity 0.7s ease-in-out;

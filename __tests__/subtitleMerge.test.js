@@ -58,6 +58,76 @@ test("auto-generated cues are still merged", () => {
   );
 });
 
+const merge = (source, target) =>
+  Youtube.mergeSubtitles({ events: source }, { events: target }).events.map((e) => [
+    e.tStartMs,
+    e.tStartMs + e.dDurationMs,
+    e.segs.map((s) => s.utf8).join(""),
+  ]);
+
+test("a source line without its own translation joins the line before it", () => {
+  expect(
+    merge(
+      [cue(0, 1200, "one reason for that is"), cue(1210, 2400, "because"), cue(2410, 4000, "everybody is.")],
+      [cue(0, 1200, "이유는"), cue(2410, 4000, "모두가 그렇기 때문입니다.")]
+    )
+  ).toEqual([
+    [0, 2400, "one reason for that is because\n이유는"],
+    [2410, 4000, "everybody is.\n모두가 그렇기 때문입니다."],
+  ]);
+});
+
+test("every translated line is shown", () => {
+  expect(
+    merge([cue(0, 4000, "Long source line")], [cue(0, 2500, "첫째"), cue(2500, 4000, "둘째")])
+  ).toEqual([[0, 4000, "Long source line\n첫째 둘째"]]);
+});
+
+test("source lines under one long translation become one cue, unless too long", () => {
+  const long = [cue(0, 6000, "긴 번역")];
+  expect(merge([cue(0, 2000, "A one"), cue(2000, 6000, "B two")], long)).toEqual([
+    [0, 6000, "A one B two\n긴 번역"],
+  ]);
+  expect(
+    merge([cue(0, 5000, "A one"), cue(5000, 9000, "B two")], [cue(0, 9000, "긴 번역")])
+  ).toEqual([
+    [0, 5000, "A one\n긴 번역"],
+    [5000, 9000, "B two\n긴 번역"],
+  ]);
+});
+
+test("a source line without its own translation joins the next line when it comes first", () => {
+  expect(
+    merge(
+      [cue(0, 1000, "one of the"), cue(1010, 3000, "big reasons")],
+      [cue(1010, 3000, "큰 이유 중 하나")]
+    )
+  ).toEqual([[0, 3000, "one of the big reasons\n큰 이유 중 하나"]]);
+});
+
+test("short words contained in a neighbour are kept", () => {
+  expect(
+    merge([cue(0, 1000, "I think it is a"), cue(1010, 1500, "is")], [cue(0, 1000, "제 생각엔")])
+  ).toEqual([[0, 1500, "I think it is a is\n제 생각엔"]]);
+  expect(
+    merge([cue(0, 3000, "Das ist gut")], [cue(0, 2000, "This is good"), cue(2000, 3000, "is")])
+  ).toEqual([[0, 3000, "Das ist gut\nThis is good is"]]);
+});
+
+test("a very long video is merged quickly", () => {
+  const lines = Array.from({ length: 12000 }, (_, i) => cue(i * 1000, i * 1000 + 900, `line ${i}`));
+  const start = Date.now();
+  expect(merge(lines, lines)[11999][2]).toBe("line 11999\nline 11999");
+  expect(Date.now() - start).toBeLessThan(500);
+});
+
+test("a translation from another time is not attached", () => {
+  expect(merge([cue(0, 1000, "Hi"), cue(9000, 9900, "Bye")], [cue(0, 1000, "안녕")])).toEqual([
+    [0, 1000, "Hi\n안녕"],
+    [9000, 9900, "Bye"],
+  ]);
+});
+
 test("a human translation keeps the player's own url parameters", async () => {
   jest.spyOn(Youtube, "getYoutubeMetaDataCached").mockResolvedValue({
     captions: {
