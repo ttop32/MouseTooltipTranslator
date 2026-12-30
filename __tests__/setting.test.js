@@ -515,3 +515,9 @@ test("cantonese voices stay out of the chinese lists", async () => {
   expect(voices["yue"].join()).toContain("zh-HK");
   expect(voices["fil"].length).toBeGreaterThan(1);
 });
+
+test("every LLM provider in the menu has an endpoint", () => {
+  const { settingDict, llmProviderEndpoints } = require("/src/util/setting_default.js");
+  const providers = Object.values(settingDict.llmProvider.optionList);
+  expect(providers.sort()).toEqual(Object.keys(llmProviderEndpoints).sort());
+});
