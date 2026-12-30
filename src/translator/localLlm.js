@@ -89,7 +89,7 @@ export default class localLlm extends BaseTranslator {
 
   // Accepts OpenAI ({data:[{id}]}) and Ollama ({models:[{name}]}) shapes;
   // other gateways may use {model:"..."} which we also try.
-  static async getModels(endpoint, apiKey) {
+  static async getModels(endpoint, apiKey, provider) {
     if (!endpoint) throw new Error("LLM API endpoint is not set");
     const headers = {};
     if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
@@ -100,7 +100,19 @@ export default class localLlm extends BaseTranslator {
         retry: 0,
       })
       .json();
-    return (res.data || res.models || [])
+    const models = res.data || res.models || [];
+    if (provider === "llmhub") {
+      // This catalog also lists Responses-only and Gemini image routes.
+      return models
+        .filter((m) =>
+          typeof m?.id === "string" && m.id.trim() &&
+          Array.isArray(m.supported_endpoint_types) &&
+          m.supported_endpoint_types.includes("openai") &&
+          !/^gemini-(?:.*-image|nano-banana)(?:-|$)/i.test(m.id)
+        )
+        .map((m) => m.id);
+    }
+    return models
       .map((m) => m.id || m.name || m.model)
       .filter(Boolean);
   }

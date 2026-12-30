@@ -1002,7 +1002,9 @@ export default {
       }
       this.llmModelsFetching = true;
       try {
-        this.llmAvailableModels = await localLlm.getModels(endpoint, this.setting["llmApiKey"]);
+        this.llmAvailableModels = await localLlm.getModels(
+          endpoint, this.setting["llmApiKey"], this.setting.llmProvider
+        );
         if (!this.llmAvailableModels.length) {
           this.showLlmFetchError("No models returned by endpoint");
         }
