@@ -67,6 +67,7 @@ export var llmProviderEndpoints = {
   githubModels: "https://models.inference.ai.azure.com",
   ollama: "http://localhost:11434/v1",
   lmstudio: "http://localhost:1234/v1",
+  rapidmlx: "http://localhost:8000/v1",
 };
 
 var llmProviderList = {
@@ -80,6 +81,7 @@ var llmProviderList = {
   "GitHub Models (free with GitHub token)": "githubModels",
   "Ollama (local)": "ollama",
   "LM Studio (local)": "lmstudio",
+  "Rapid-MLX (local, Apple Silicon)": "rapidmlx",
 };
 
 var translateActionList = {
