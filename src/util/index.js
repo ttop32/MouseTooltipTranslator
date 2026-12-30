@@ -717,7 +717,35 @@ export function getPointedImg(x, y) {
     return createHiddenImageFromCSS(cssImageElement);
   }
 
-  return null;
+  return (
+    elements.find(checkIsCanvas) ||
+    // a viewer can put its images out of reach of the mouse
+    [...document.querySelectorAll("img, canvas")].find(
+      (ele) => isBehindPoint(ele, x, y) && (checkIsImage(ele) || checkIsCanvas(ele))
+    ) ||
+    null
+  );
+}
+
+function checkIsCanvas(ele) {
+  return (
+    ele?.tagName == "CANVAS" &&
+    ele.offsetWidth > 150 &&
+    ele.offsetHeight > 150 &&
+    !ele.matches(".kix-canvas-tile-content") // google docs has real text
+  );
+}
+
+function isBehindPoint(ele, x, y) {
+  const { left, right, top, bottom } = ele.getBoundingClientRect();
+  return (
+    left <= x &&
+    x < right &&
+    top <= y &&
+    y < bottom &&
+    getComputedStyle(ele).pointerEvents === "none" &&
+    ele.checkVisibility?.({ opacityProperty: true, visibilityProperty: true })
+  );
 }
 
 function createHiddenImageFromCSS(element) {

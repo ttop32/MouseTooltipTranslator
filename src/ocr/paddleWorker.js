@@ -15,18 +15,20 @@ import {
   getBoxBounds,
   isVerticalBox,
   decodeCtc,
+  getBlockedClasses,
+  removeRuby,
+  removeUnsure,
   groupLines,
 } from "/src/ocr/paddleText.js";
 
 const shortSide = 1152;
-const maxUpscale = 1.5;
+const maxUpscale = 2;
 const tileSize = 1664;
 const tileOverlap = 320;
 const detOption = { thresh: 0.3, boxThresh: 0.6, unclipRatio: 1.7 };
 const recHeight = 48;
 const maxRecWidth = 3200;
 const downloadIdleTimeout = 30 * 1000;
-const minConfidence = 70; // specks read as single letters
 
 ort.env.wasm.numThreads = 1; // threads need cross origin isolation
 
@@ -47,6 +49,7 @@ async function handleRequest({ lang, base64Url }, port) {
     return;
   }
   try {
+    rec.blocked = getBlockedClasses(rec.charDict, lang);
     var blocks = await recognize(base64Url);
     port.postMessage({
       type: "ocrSuccess",
@@ -161,7 +164,7 @@ async function recognize(base64Url) {
   var lines = [];
   for (var box of await detect(image)) {
     var { text, confidence } = await readLine(image, box);
-    if (text.trim() && confidence >= minConfidence) {
+    if (text.trim()) {
       lines.push({
         text: text.trim(),
         confidence,
@@ -171,7 +174,7 @@ async function recognize(base64Url) {
     }
   }
   image.close();
-  return groupLines(lines);
+  return groupLines(removeUnsure(removeRuby(lines)));
 }
 
 // long images (webtoons) are read in overlapping tiles, a line belongs to the
@@ -257,7 +260,7 @@ async function readLine(image, box) {
   if (classes !== rec.charDict.length + 1) {
     throw new Error("dictionary does not fit the model");
   }
-  return decodeCtc(output.data, steps, classes, rec.charDict);
+  return decodeCtc(output.data, steps, classes, rec.charDict, rec.blocked);
 }
 
 function getContext(width, height) {

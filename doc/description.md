@@ -45,6 +45,8 @@ English, Russian, Japanese, Chinese and so on
   - Image translations fit their speech balloon, no longer overlap, and have a solid background
   - PaddleOCR translates all the text of an image together, so the translator sees the context
   - Image OCR says when it is reading and when it finds no text
+  - Image OCR reads pages drawn on a canvas and pictures under a transparent cover (Shonen Jump+, Sunday Webry, Tonari no Young Jump, Comic Days, ComicWalker, To-ti)
+  - Improve PaddleOCR on manga: furigana no longer cover or repeat the text, fewer lines are dropped on low resolution pages, and neighbouring balloons are mixed up less
   - Show a message when a word is saved, add a save button to the pinned tooltip, and keep one record per word with its flashcard progress
   - Add a search box and an Anki export to Saved Words
   - Add a search box to the settings, and show one language at a time in the Voice tab

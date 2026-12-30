@@ -7,6 +7,9 @@ import {
   findBoxes,
   getMinAreaBox,
   decodeCtc,
+  getBlockedClasses,
+  removeRuby,
+  removeUnsure,
   groupLines,
 } from "../src/ocr/paddleText.js";
 import { ocrLangList } from "../src/util/lang.js";
@@ -82,4 +85,48 @@ test("reads vertical columns from right to left", () => {
     line("何をして", 40, 10, 60, 110, true),
   ]);
   expect(block.text).toBe("何をして\nいるんだ");
+});
+
+test("Japanese does not take Chinese variants of a kanji", () => {
+  const chars = ["絕", "絶", "々", "あ", "A"];
+  const blocked = getBlockedClasses(chars, "jpn_vert");
+  expect(blocked).toEqual([false, true, false, false, false, false]);
+  expect(getBlockedClasses(chars, "chi_tra")).toBeUndefined();
+  const data = [0, 0.6, 0.4, 0, 0, 0];
+  expect(decodeCtc(data, 1, 6, chars, blocked).text).toBe("絶");
+  expect(decodeCtc(data, 1, 6, chars).text).toBe("絕");
+});
+
+test("drops the small reading beside a kanji, keeps other small text", () => {
+  const texts = (lines) => removeRuby(lines).map(({ text }) => text);
+  const base = line("暇だな", 204, 419, 247, 540, true);
+  expect(texts([base, line("ひま", 237, 427, 253, 458, true)])).toEqual(["暇だな"]);
+  // inside the box of the line it belongs to
+  const wide = line("色んなことを", 217, 701, 309, 1017, true);
+  expect(texts([wide, line("いろ", 279, 725, 307, 776, true)])).toEqual(["色んなことを"]);
+  // above a horizontal line
+  const flat = line("赤沢拳心", 0, 20, 160, 60);
+  expect(texts([flat, line("あかさわ", 0, 5, 80, 20)])).toEqual(["赤沢拳心"]);
+  expect(texts([base, line("だな", 160, 419, 200, 500, true)])).toHaveLength(2);
+  expect(texts([base, line("えっ", 300, 427, 316, 458, true)])).toHaveLength(2);
+  expect(texts([base, line("だな", 185, 427, 201, 458, true)])).toHaveLength(2);
+});
+
+test("keeps an unsure line only beside a sure one", () => {
+  const unsure = (...arg) => ({ ...line(...arg), confidence: 64 });
+  const kept = removeUnsure([
+    line("死んだ後", 40, 10, 60, 110, true),
+    unsure("母が", 65, 10, 85, 60, true),
+    unsure("x", 15, 10, 35, 30, true),
+    unsure("二十", 400, 10, 420, 60, true),
+  ]);
+  expect(kept.map(({ text }) => text)).toEqual(["死んだ後", "母が"]);
+});
+
+test("keeps balloons one below the other apart", () => {
+  const blocks = groupLines([
+    line("一日中", 40, 10, 60, 70, true),
+    line("鍛錬が", 40, 83, 60, 143, true),
+  ]);
+  expect(blocks).toHaveLength(2);
 });

@@ -7,10 +7,13 @@ import tippy, { sticky, hideAll } from "tippy.js";
 import { getRtlDir } from "/src/util/lang.js";
 import * as i18n from "/src/util/i18n.js";
 import { showNotice, hideNotice } from "/src/event/notice.js";
+import { getCanvasImage } from "/src/ocr/canvasImage.js";
 
 var ocrHistory = {};
 var iFrames = {};
 var ocrResultHistory = {}; // store ocr result to avoid duplicate request
+var canvasInfos = new WeakMap(); // canvas -> {key, width, height}
+var canvasCount = 0;
 var setting;
 var ocrFrameName = "ocrFrame";
 // var ocrFrameName="ocrFrameDebug"
@@ -32,17 +35,18 @@ export async function checkImage(x, y, currentSetting, keyDownList) {
     return;
   }
   var img = util.getPointedImg(x, y);
-  if( !img ||  ocrHistory[img?.src]) {
+  if (!img || ocrHistory[getImgKey(img)]) {
     return;
   }
   setting = currentSetting;
-  ocrHistory[img.src] = img;
-  ocrResultHistory[img.src] = [];
+  var key = getImgKey(img);
+  ocrHistory[key] = img;
+  ocrResultHistory[key] = [];
   var lang = setting["ocrLang"];
   makeLoadingMouseStyle(img);
   // with "Always" every image under the mouse is read, so stay quiet
   var showsNotice = setting["keyDownOCR"] !== "always";
-  var results = ocrResultHistory[img.src];
+  var results = ocrResultHistory[key];
   var noticeTimer = setTimeout(() => {
     if (showsNotice) {
       showNotice(i18n.getMessage("Reading_image_text") || "Reading image text");
@@ -52,7 +56,7 @@ export async function checkImage(x, y, currentSetting, keyDownList) {
   try {
     await runImageOcr(img, lang);
     clearTimeout(noticeTimer);
-    if (showsNotice && results === ocrResultHistory[img.src]) {
+    if (showsNotice && results === ocrResultHistory[key]) {
       if (results.length) {
         hideNotice();
       } else {
@@ -68,7 +72,7 @@ export async function checkImage(x, y, currentSetting, keyDownList) {
     resetOcrFrame();
     // let the user try the same image again, but not on every mouse move
     var history = ocrHistory;
-    setTimeout(() => delete history[img.src], 3000);
+    setTimeout(() => delete history[key], 3000);
   } finally {
     clearTimeout(noticeTimer);
     makeNormalMouseStyle(img);
@@ -80,7 +84,7 @@ async function runImageOcr(img, lang) {
   // var start = new Date().getTime();
   var base64Url = (
     await Promise.all([
-      getBase64Image(img.src),
+      getBase64Image(img),
       initOCRIframe().then(() => {
         if (setting["ocrEngine"] !== "paddle") {
           initOCRLibrary(lang);
@@ -90,7 +94,7 @@ async function runImageOcr(img, lang) {
   )[0];
   // console.log("Execution time: " + (new Date().getTime() - start));
 
-  var res = await requestPaddleOcr(img.src, lang, base64Url);
+  var res = await requestPaddleOcr(getImgKey(img), lang, base64Url);
   if (res) {
     await showOcrPage(img, res.ocrData, lang);
     return;
@@ -130,7 +134,7 @@ export function removeAllOcrEnv() {
 }
 
 async function processOcr(img, lang, base64Url, mode) {
-  var mainUrl = img.src;
+  var mainUrl = getImgKey(img);
   if (!base64Url) {
     return;
   }
@@ -302,7 +306,23 @@ function postMessage(data, onProgress) {
   });
 }
 
-async function getBase64Image(url) {
+// a canvas has no address, so it gets a name of its own
+function getImgKey(img) {
+  if (img.tagName !== "CANVAS") return img.src;
+  if (!canvasInfos.has(img)) {
+    canvasInfos.set(img, { key: `canvas-${++canvasCount}` });
+  }
+  return canvasInfos.get(img).key;
+}
+
+async function getBase64Image(img) {
+  if (img.tagName === "CANVAS") {
+    hideNotice(); // a screenshot would show it
+    var { base64Url, width, height } = await getCanvasImage(img);
+    Object.assign(canvasInfos.get(img), { width, height });
+    return base64Url;
+  }
+  var url = img.src;
   var base64Url = await util.getBase64(url); //load from tab
   if (!base64Url) {
     var { base64Url } = await util.requestBase64(url); //load from background
@@ -385,11 +405,11 @@ export function sortReadingOrder(textBoxList, isRightToLeft) {
 }
 
 async function showTooltipBoxes(img, textBoxList, translations) {
-  if (!ocrResultHistory[img.src]) {
+  if (!ocrResultHistory[getImgKey(img)]) {
     return; // ocr was reset meanwhile
   }
   var filteredTextBoxList = filterDuplicateOcr(
-    ocrResultHistory[img.src],
+    ocrResultHistory[getImgKey(img)],
     textBoxList
   );
 
@@ -398,7 +418,7 @@ async function showTooltipBoxes(img, textBoxList, translations) {
       translations?.get(textBox) ||
       (await translateOcrText(textBox["text"])) ||
       {};
-    var history = ocrResultHistory[img.src];
+    var history = ocrResultHistory[getImgKey(img)];
     if (!history?.includes(textBox)) {
       return; // ocr was reset while translating
     }
@@ -625,7 +645,7 @@ function addTooltipBox(img, textBox, text, targetLang) {
     const maxX = document.documentElement.scrollWidth - pageLeft - rect.width;
     rect.x = Math.max(-pageLeft, Math.min(rect.x, maxX));
     textBox.rect = null;
-    const placed = (ocrResultHistory[img.src] || [])
+    const placed = (ocrResultHistory[getImgKey(img)] || [])
       .map((other) => other.rect)
       .filter(Boolean);
     rect.y += getFreeOffset(rect, placed);
@@ -656,6 +676,7 @@ function getTextBoxList(ocrData) {
       // for (var paragraph of block.paragraphs) {
       var text = filterOcrText(block["text"]);
       text = TextUtil.filterWord(text); //filter out one that is url,over 1000length,no normal char
+      text = removeCjkSpace(text);
 
       // console.log(text);
       //if string contains only whitespace, skip
@@ -672,14 +693,26 @@ function getTextBoxList(ocrData) {
   return textBoxList;
 }
 
+// lines of Japanese and Chinese are cut inside a word, a space there breaks it
+export function removeCjkSpace(text) {
+  return text.replace(
+    /([\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}ー、。！？])\s+|\s+(?=[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}ー、。！？])/gu,
+    "$1"
+  );
+}
+
 function getBboxSize(bbox) {
   return (bbox["x1"] - bbox["x0"]) * (bbox["y1"] - bbox["y0"]);
 }
 function calculateImgSegBoxSize(img, bbox) {
   const offsetLeft = img.offsetLeft;
   const offsetTop = img.offsetTop;
-  const widthRatio = img.offsetWidth / img.naturalWidth;
-  const heightRatio = img.offsetHeight / img.naturalHeight;
+  const { width: imgWidth, height: imgHeight } = canvasInfos.get(img) || {
+    width: img.naturalWidth,
+    height: img.naturalHeight,
+  };
+  const widthRatio = img.offsetWidth / imgWidth;
+  const heightRatio = img.offsetHeight / imgHeight;
   const x = widthRatio * bbox["x0"];
   const y = heightRatio * bbox["y0"];
   const w = widthRatio * (bbox["x1"] - bbox["x0"]);

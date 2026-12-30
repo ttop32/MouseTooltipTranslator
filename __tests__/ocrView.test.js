@@ -9,6 +9,7 @@ const {
   getConfidence,
   getFreeOffset,
   sortReadingOrder,
+  removeCjkSpace,
 } = require("../src/ocr/ocrView.js");
 const box = (text, confidence, x0, y0, x1, y1) => ({
   text,
@@ -54,4 +55,10 @@ test("a translation moves off the ones already shown, but not far away", () => {
   expect(getFreeOffset(at(0, 0), [at(100, 0)])).toBe(0);
   expect(getFreeOffset(at(0, 30), [at(50, 0)])).toBe(10);
   expect(getFreeOffset(at(0, 0), [at(0, 0), at(0, 40), at(0, -40), at(0, 80), at(0, -80)])).toBe(0);
+});
+
+test("lines of Japanese are joined without a space, other words keep it", () => {
+  expect(removeCjkSpace("お化けと ケガ人 どっちだ ？")).toBe("お化けとケガ人どっちだ？");
+  expect(removeCjkSpace("I love you")).toBe("I love you");
+  expect(removeCjkSpace("그는 어디 있어")).toBe("그는 어디 있어");
 });

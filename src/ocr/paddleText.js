@@ -111,7 +111,8 @@ export function isVerticalBox({ w, h }) {
   return h >= w * 1.5;
 }
 
-export function decodeCtc(data, steps, classes, charDict) {
+// blocked: classes the language does not use
+export function decodeCtc(data, steps, classes, charDict, blocked) {
   let text = "";
   let score = 0;
   let count = 0;
@@ -120,7 +121,7 @@ export function decodeCtc(data, steps, classes, charDict) {
     let best = 0;
     const offset = step * classes;
     for (let i = 1; i < classes; i++) {
-      if (data[offset + i] > data[offset + best]) best = i;
+      if (data[offset + i] > data[offset + best] && !blocked?.[i]) best = i;
     }
     if (best && best !== prev) {
       text += charDict[best - 1];
@@ -130,6 +131,61 @@ export function decodeCtc(data, steps, classes, charDict) {
     prev = best;
   }
   return { text, confidence: count ? (score / count) * 100 : 0 };
+}
+
+const minConfidence = 70; // specks read as single letters
+const minNearConfidence = 55;
+const kanji = /\p{sc=Han}/u;
+
+// the model also knows Chinese, whose variants of a kanji win now and then
+export function getBlockedClasses(charDict, lang) {
+  if (!lang.startsWith("jpn")) return;
+  const bytes = [];
+  for (let lead = 0x81; lead <= 0xfc; lead++) {
+    if (lead >= 0xa0 && lead < 0xe0) continue;
+    for (let trail = 0x40; trail <= 0xfc; trail++) {
+      if (trail !== 0x7f) bytes.push(lead, trail);
+    }
+  }
+  const japanese = new Set(
+    new TextDecoder("shift_jis").decode(new Uint8Array(bytes))
+  );
+  return [false, ...charDict.map((c) => kanji.test(c) && !japanese.has(c))];
+}
+
+// small kana beside a kanji only tell how to read it
+export function removeRuby(lines) {
+  return lines.filter(
+    (line) =>
+      kanji.test(line.text) || !lines.some((base) => isRubyOf(line, base))
+  );
+}
+
+function isRubyOf(line, base) {
+  if (line === base || !kanji.test(base.text)) return false;
+  const p = getSpan({ bbox: line.bbox, vertical: base.vertical });
+  const q = getSpan(base);
+  const size = q.far - q.near;
+  const gap = q.near - p.far;
+  return (
+    p.far - p.near < size * 0.65 &&
+    gap > -size * 0.6 &&
+    gap < size * 0.4 &&
+    (p.near + p.far) / 2 < q.near + size * 0.35 &&
+    getOverlap(p.start, p.end, q.start, q.end) > (p.end - p.start) * 0.6
+  );
+}
+
+// an unsure line counts when it continues a sure one
+export function removeUnsure(lines) {
+  const sure = lines.filter((line) => line.confidence >= minConfidence);
+  return lines.filter(
+    (line) =>
+      line.confidence >= minConfidence ||
+      (line.confidence >= minNearConfidence &&
+        line.text.length > 1 &&
+        sure.some((other) => isNear(line, other)))
+  );
 }
 
 // joins the lines of a paragraph or a speech balloon, so they are translated
@@ -166,7 +222,9 @@ function isNear(a, b) {
   if (Math.max(sizeP, sizeQ) > size * 1.8) return false;
   const along = getOverlap(p.start, p.end, q.start, q.end);
   const across = getOverlap(p.near, p.far, q.near, q.far);
-  const isSameLine = across > size * 0.5 && along > -size;
+  // balloons that touch hold columns of the same position, one below the other
+  const isSameLine =
+    across > size * 0.5 && along > -size * (a.vertical ? 0.5 : 1);
   const isNextLine =
     across > -size * 0.8 &&
     along > Math.min(p.end - p.start, q.end - q.start) * 0.3;
