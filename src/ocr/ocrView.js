@@ -532,3 +532,32 @@ async function translateWithOCRVendor(text) {
     translatorVendor
   );
 }
+
+// Recognize text from a cropped viewport region data URL (Region / Snipping OCR)
+export async function recognizeBase64Region(base64Url, currentSetting) {
+  if (!base64Url) return "";
+  setting = currentSetting;
+  const lang = setting["ocrLang"] || "eng";
+  await initOCRIframe();
+  await initOCRLibrary(lang);
+  const res = await requestOcr(
+    "region-" + Date.now(),
+    lang,
+    [[]],
+    base64Url,
+    "auto"
+  );
+  const lines = [];
+  for (const item of res?.ocrData || []) {
+    const blocks = item?.data?.blocks || [];
+    for (const block of blocks) {
+      const cleaned = (block?.text || "").trim();
+      if (cleaned) lines.push(cleaned);
+    }
+    if (!blocks.length && item?.data?.text) {
+      const cleaned = item.data.text.trim();
+      if (cleaned) lines.push(cleaned);
+    }
+  }
+  return lines.join("\n").trim();
+}

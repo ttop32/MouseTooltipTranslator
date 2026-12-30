@@ -13,17 +13,35 @@
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval' ;  object-src 'none'"
   },
-  "permissions": ["storage", "tts", "tabs", "scripting", "contextMenus", "offscreen", "search", "fontSettings"],
+  "permissions": [
+    "storage",
+    "tts",
+    "tabs",
+    "scripting",
+    "contextMenus",
+    "offscreen",
+    "search",
+    "fontSettings",
+    "sidePanel"
+  ],
   "host_permissions": [
     "<all_urls>"
   ],
-
-
-
-  "web_accessible_resources": [{
-    "resources": ["pdfjs/web/viewer.html", "ocr.html", "opencvHandler.html", "googleDocInject.js","subtitle.js", "popup.html"],
-    "matches": ["<all_urls>"]
-  }],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "pdfjs/web/viewer.html",
+        "ocr.html",
+        "opencvHandler.html",
+        "googleDocInject.js",
+        "subtitle.js",
+        "popup.html"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ],
   "sandbox": {
     "pages": [
       "opencvHandler.html"
@@ -43,18 +61,22 @@
       "description": "Copy Source Text"
     }
   },
-  "omnibox": { "keyword" : "/" },
-
-
-
-
+  "omnibox": {
+    "keyword": "/"
+  },
   "content_scripts": [
     {
-      "js": ["contentScript.js"],
-      "css": ["tippy.css"],
+      "js": [
+        "contentScript.js"
+      ],
+      "css": [
+        "tippy.css"
+      ],
       "run_at": "document_start",
       "all_frames": true,
-      "matches": ["<all_urls>"],
+      "matches": [
+        "<all_urls>"
+      ],
       "match_about_blank": true
     }
   ],
@@ -68,5 +90,8 @@
   "options_ui": {
     "open_in_tab": true,
     "page": "popup.html"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
   }
 }

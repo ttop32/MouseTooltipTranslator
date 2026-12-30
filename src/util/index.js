@@ -152,8 +152,12 @@ export async function sendMessage(message) {
 }
 
 export async function sendMessageToCurrentTab(message) {
-  var tabs = await browser.tabs.query({ active: true, currentWindow: true });
-  browser.tabs.sendMessage(tabs?.[0]?.id, message);
+  try {
+    var tabs = await browser.tabs.query({ active: true, currentWindow: true });
+    if (tabs?.[0]?.id != null) {
+      await browser.tabs.sendMessage(tabs[0].id, message).catch(() => {});
+    }
+  } catch (e) {}
 }
 
 export async function sendMessageToAllContentScripts(message, filterTabId,includeCaller) {
@@ -161,7 +165,7 @@ export async function sendMessageToAllContentScripts(message, filterTabId,includ
   await Promise.all(
     tabs
       .filter(tab => includeCaller || tab.id != filterTabId)
-      .map(tab => browser.tabs.sendMessage(tab.id, message))
+      .map(tab => browser.tabs.sendMessage(tab.id, message).catch(() => {}))
   );
 }
 

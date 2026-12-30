@@ -1,26 +1,29 @@
 <template>
   <popupWindow>
     <!-- top nav bar -->
-    <v-toolbar color="primary" dark dense>
-      <v-col cols="7">
-        <v-toolbar-title Class="text-subtitle-1 ml-3 font-weight-bold">
-        <div>{{ remainSettingDesc["appName"] }}</div>
-        </v-toolbar-title>
-      </v-col>
-
-      <v-spacer></v-spacer>
-
-      <v-btn
-        v-for="(iconData, iconId) in toolbarIcons"
-        :key="iconId"
-        :title="iconData.title"
-        icon
-        @click="openIcon(iconData)"
+    <v-toolbar color="primary" dark density="comfortable">
+      <v-toolbar-title
+        class="text-subtitle-1 ml-3 font-weight-bold text-truncate"
+        style="flex: 1 1 auto; min-width: 0;"
       >
-        <v-icon>{{ iconData.icon }}</v-icon>
-      </v-btn>
+        {{ remainSettingDesc["appName"] }}
+      </v-toolbar-title>
 
-      <template v-slot:extension>
+      <div class="d-flex align-center flex-shrink-0 mr-1">
+        <v-btn
+          v-for="(iconData, iconId) in toolbarIcons"
+          :key="iconId"
+          :title="iconData.title"
+          icon
+          size="small"
+          density="comfortable"
+          @click="openIcon(iconData)"
+        >
+          <v-icon size="20">{{ iconData.icon }}</v-icon>
+        </v-btn>
+      </div>
+
+      <template v-if="navLayout === 'tabs'" v-slot:extension>
         <v-tabs
           v-model="currentTab"
           center-active
@@ -35,11 +38,43 @@
       </template>
     </v-toolbar>
 
-    <!-- main page contents -->
+    <!-- Wrapped Multi-Row Pill Navigation (all tabs visible at once, zero arrow scrolling) -->
+    <div v-if="navLayout === 'wrap'" class="wrap-nav-bar">
+      <button
+        v-for="(tabName, tabId) in tabs"
+        :key="tabId"
+        type="button"
+        :class="['wrap-nav-pill', { active: currentTab === tabId }]"
+        @click="currentTab = tabId"
+      >
+        <v-icon size="14" class="mr-1">{{ getTabIcon(tabId) }}</v-icon>
+        <span>{{ tabName }}</span>
+      </button>
+    </div>
+
+    <!-- main page contents (supports vertical sidebar rail or full-width) -->
+    <div :class="['main-layout-shell', { 'has-sidebar': navLayout === 'sidebar' }]">
+      <nav v-if="navLayout === 'sidebar'" class="sidebar-nav-rail">
+        <button
+          v-for="(tabName, tabId) in tabs"
+          :key="tabId"
+          type="button"
+          :title="tabName"
+          :class="['sidebar-nav-item', { active: currentTab === tabId }]"
+          @click="currentTab = tabId"
+        >
+          <v-icon size="18">{{ getTabIcon(tabId) }}</v-icon>
+          <span class="sidebar-nav-label">{{ tabName }}</span>
+        </button>
+      </nav>
 
     <v-tabs-window
       v-model="currentTab"
-      :class="['scroll-container', { 'compact-mode': setting && setting.compactMode === 'true' }]"
+      :class="[
+        'scroll-container',
+        'layout-' + navLayout,
+        { 'compact-mode': setting && setting.compactMode === 'true' },
+      ]"
     >
 
 
@@ -55,8 +90,39 @@
           <!-- comment request banner -->
           <CommentBanner v-if="tabId == 'MAIN'"> </CommentBanner>
 
+          <!-- Embedded About / Menu tab (replaces hamburger menu) -->
+          <div v-if="tabId == 'ABOUT'" class="about-tab-content">
+            <v-img
+              height="120"
+              src="/floating-maple-leaf.jpg"
+              class="text-white mb-2 rounded"
+              cover
+            >
+              <div class="d-flex align-end h-100 pa-3" style="background: linear-gradient(transparent, rgba(0,0,0,0.55));">
+                <div class="text-h6 font-weight-bold text-white">
+                  {{ remainSettingDesc["appName"] || "Mouse Tooltip Translator" }}
+                </div>
+              </div>
+            </v-img>
+            <v-list density="comfortable" class="pa-0">
+              <v-list-item
+                v-for="(aboutPageItem, key) in aboutPageList"
+                :key="key"
+                :title="aboutPageItem.name"
+                :subtitle="aboutPageItem.sub_name"
+                @click="aboutPageItem.route ? $router.push(aboutPageItem.route) : openAboutUrl(aboutPageItem.url, aboutPageItem.isPanelOpen)"
+              >
+                <template v-slot:prepend>
+                  <v-avatar :color="aboutPageItem.color" size="34">
+                    <v-icon size="20" color="white">{{ aboutPageItem.icon }}</v-icon>
+                  </v-avatar>
+                </template>
+              </v-list-item>
+            </v-list>
+          </div>
+
           <v-list-item
-            v-for="(option, optionName) in tabItems[tabId]"
+            v-for="(option, optionName) in (tabItems[tabId] || {})"
             :key="optionName"
             :flat="!option.onClick"
             @click="option.onClick ? option.onClick() : null"
@@ -67,9 +133,25 @@
             <div class="left-space" :class="!isDefaultSetting(optionName) ? 'modified' : ''"></div>
             <v-lazy style="flex: 1;">
 
-            <!-- single select (default null) and multiple select option -->
+            <!-- searchable autocomplete for large non-numeric dropdowns (languages, voices, engines) -->
+            <v-autocomplete
+              v-if="(!option.optionType || option.optionType == 'multipleSelect') && isSearchableSelect(option)"
+              v-model="setting[optionName]"
+              :items="wrapTitleValueJson(option.optionList, optionName)"
+              :label="option.description"
+              :multiple="option.optionType == 'multipleSelect'"
+              :chips="option.optionType == 'multipleSelect'"
+              :closable-chips="option.optionType == 'multipleSelect'"
+              auto-select-first
+              variant="underlined"
+              class="compact-input"
+              hide-details="auto"
+            >
+            </v-autocomplete>
+
+            <!-- standard select for compact or numeric dropdowns -->
             <v-select
-              v-if="!option.optionType || option.optionType == 'multipleSelect'"
+              v-else-if="!option.optionType || option.optionType == 'multipleSelect'"
               v-model="setting[optionName]"
               :items="wrapTitleValueJson(option.optionList, optionName)"
               :label="option.description"
@@ -82,13 +164,13 @@
             >
             </v-select>
 
-            <!-- font family select: render each option (and the selected value)
-                 in its own typeface so you can preview fonts (#86) -->
-            <v-select
+            <!-- searchable font family selector with live typeface preview (#86) -->
+            <v-autocomplete
               v-else-if="option.optionType == 'fontSelect'"
               v-model="setting[optionName]"
               :items="wrapTitleValueJson(option.optionList, optionName)"
               :label="option.description"
+              auto-select-first
               variant="underlined"
               class="compact-input"
               hide-details="auto"
@@ -102,7 +184,7 @@
               <template v-slot:selection="{ item }">
                 <span :style="{ fontFamily: item.raw.value || 'inherit' }">{{ item.title }}</span>
               </template>
-            </v-select>
+            </v-autocomplete>
 
             <!-- combo box option -->
             <v-combobox
@@ -188,6 +270,13 @@
               </v-btn>
             </div>
 
+            <!-- interactive combo shortcut recorder -->
+            <ShortcutInput
+              v-else-if="option.optionType == 'shortcutBuilder'"
+              v-model="setting[optionName]"
+              :label="option.description"
+            />
+
             <v-list-item-title v-else-if="option.optionType == 'button'" class="button-item" @click="option.onClickFuncName ? this[option.onClickFuncName]() : null">
               <v-icon size="20" :color="option.color" class="mr-3">{{ option.icon }}</v-icon>
               {{ option.description }}
@@ -211,6 +300,7 @@
 
         
       </v-tabs-window>
+    </div>
 
 
 
@@ -321,6 +411,8 @@ import {
   getLocalizedLangName,
 } from "/src/util/lang.js";
 import localLlm from "/src/translator/localLlm.js";
+import ShortcutInput from "/src/components/shortcutInput.vue";
+import { getReviewUrl } from "/src/util/review_util.js";
 import { requestTranslate } from "/src/util";
 
 import { mapState } from "pinia";
@@ -378,6 +470,7 @@ var tabs = Object.keys(tabItems).reduce((acc, tab) => {
   acc[tab] = i18n.getMessage(tab);
   return acc;
 }, {});
+tabs["ABOUT"] = i18n.getMessage("About") || "About";
 
 var remainSettingDesc = {
   appName: i18n.getMessage("Mouse_Tooltip_Translator"),
@@ -395,6 +488,11 @@ var langPriorityOptionList = [
 ];
 
 var toolbarIcons = {
+  sidepanel: {
+    title: i18n.getMessage("Side_Panel") || "Side Panel",
+    icon: "mdi-dock-right",
+    action: "openSidePanel",
+  },
   coffee: {
     // donation button moved up to the toolbar for visibility (swapped with the
     // deck button, which moved to the About page)
@@ -408,15 +506,12 @@ var toolbarIcons = {
     path: "/saved",
     newTab: true, // open saved-words board in a full browser tab
   },
-  about: {
-    title: i18n.getMessage("About") || "About",
-    icon: "mdi-menu",
-    path: "/about",
-  },
+
 };
 
 export default {
   name: "PopupView",
+  components: { ShortcutInput },
   data() {
     return {
       currentTab: "MAIN",
@@ -431,6 +526,65 @@ export default {
       },
       currentPage: "main",
       toolbarIcons,
+      aboutPageList: {
+        howToUse: {
+          name: i18n.getMessage("How_to_use") || "How to use",
+          sub_name: i18n.getMessage("Check_how_to_use_this_extension") || "Check how to use this extension",
+          url: "https://github.com/ttop32/MouseTooltipTranslator/blob/main/doc/intro.md#how-to-use",
+          icon: "mdi-help-box",
+          color: "green",
+        },
+        pdfViewer: {
+          name: i18n.getMessage("PDF_Viewer") || "PDF Viewer",
+          sub_name: i18n.getMessage("Translate_local_PDF_file") || "Translate local PDF file",
+          url: browser.runtime.getURL("/pdfjs/web/viewer.html") + "?file=/pdf_demo.pdf",
+          icon: "mdi-file-pdf-box",
+          color: "red",
+        },
+        epub: {
+          name: i18n.getMessage("Ebook_Reader") || "Ebook Reader",
+          sub_name: i18n.getMessage("Translate_local_ebook_file") || "Translate local ebook file",
+          url: browser.runtime.getURL("/foliate-js/reader.html"),
+          icon: "mdi-book-open-blank-variant",
+          color: "orange",
+        },
+        voicePanel: {
+          name: i18n.getMessage("Voice_Panel") || "Voice Panel",
+          sub_name: i18n.getMessage("Translate_Voice") || "Translate Voice",
+          url: "/popup.html#/speech",
+          icon: "mdi-microphone-message",
+          color: "cyan",
+          isPanelOpen: true,
+        },
+        deck: {
+          name: i18n.getMessage("Flashcard") || "Flashcard",
+          sub_name: i18n.getMessage("Flashcard_makes_cards_from_your_saved_words") || "Flashcards from your saved words",
+          route: "/deck",
+          icon: "mdi-card-multiple",
+          color: "primary",
+        },
+        reviewPage: {
+          name: i18n.getMessage("Review_Page") || "Review Page",
+          sub_name: i18n.getMessage("Comment_on_this_extension") || "Comment on this extension",
+          url: getReviewUrl(),
+          icon: "mdi-message-draw",
+          color: "primary",
+        },
+        sourceCode: {
+          name: i18n.getMessage("Source_code") || "Source code",
+          sub_name: i18n.getMessage("Check_source_code_in_github") || "Check source code in github",
+          url: "https://github.com/ttop32/MouseTooltipTranslator",
+          icon: "mdi-github",
+          color: "black",
+        },
+        privacyPolicy: {
+          name: i18n.getMessage("Privacy_Policy") || "Privacy Policy",
+          sub_name: i18n.getMessage("User_privacy_policy") || "User privacy policy",
+          url: "https://github.com/ttop32/MouseTooltipTranslator/blob/main/doc/privacy_policy.md",
+          icon: "mdi-shield-account",
+          color: "error",
+        },
+      },
       open: false,
       defaultSettings: {},
       llmAvailableModels: [],
@@ -464,6 +618,9 @@ export default {
   },
   computed: {
     ...mapState(useSettingStore, ["setting", "waitSettingLoad"]),
+    navLayout() {
+      return this.setting?.uiNavLayout || "wrap";
+    },
     settingWrapper() {
       return Object.assign({}, this.setting);
     },
@@ -518,7 +675,23 @@ export default {
         Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       container.scrollLeft += delta;
     },
-    openIcon(iconData) {
+    async openIcon(iconData) {
+      if (iconData.action === "openSidePanel") {
+        try {
+          const tabs = await browser.tabs.query({
+            active: true,
+            currentWindow: true,
+          });
+          const winId = tabs?.[0]?.windowId;
+          if (globalThis.chrome?.sidePanel?.open && winId != null) {
+            await globalThis.chrome.sidePanel.open({ windowId: winId });
+            window.close();
+            return;
+          }
+        } catch (e) {}
+        this.$router.push("/sidepanel");
+        return;
+      }
       if (iconData.url) {
         window.open(iconData.url); // external link (e.g. donation)
       } else if (iconData.newTab) {
@@ -552,6 +725,29 @@ export default {
     },
 
 
+    isSearchableSelect(option) {
+      const entries = Object.entries(option?.optionList || {});
+      if (entries.length <= 10) return false;
+      const numericCount = entries.filter(
+        ([k, v]) =>
+          /^-?\d+(\.\d+)?$/.test(String(k).trim()) ||
+          /^-?\d+(\.\d+)?$/.test(String(v).trim())
+      ).length;
+      return numericCount / entries.length < 0.7;
+    },
+    getTabIcon(tabId) {
+      const icons = {
+        MAIN: "mdi-tune",
+        KEYBOARD: "mdi-keyboard-outline",
+        GRAPHIC: "mdi-palette-outline",
+        VOICE: "mdi-volume-high",
+        EXCLUDE: "mdi-filter-off-outline",
+        ADVANCED: "mdi-cog-outline",
+        SPEECH: "mdi-microphone-outline",
+        ABOUT: "mdi-information-outline",
+      };
+      return icons[tabId] || "mdi-dots-horizontal";
+    },
     wrapTitleValueJson(inputList, optionName) {
       // convert {key:item}  as {title:key, value:item}
       var textValList = [];
@@ -717,6 +913,9 @@ export default {
       if (this.tabItems?.["GRAPHIC"]?.["tooltipFontFamily"]) {
         this.tabItems["GRAPHIC"]["tooltipFontFamily"].optionList = fonts;
       }
+      if (this.tabItems?.["GRAPHIC"]?.["uiFontFamily"]) {
+        this.tabItems["GRAPHIC"]["uiFontFamily"].optionList = fonts;
+      }
     },
     async addTtsVoiceTabOption() {
       var voiceTabOption = {};
@@ -850,7 +1049,13 @@ export default {
 </script>
 <style scoped>
 .scroll-container {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
   height: calc(100vh - 112px);
+}
+.about-tab-content {
+  padding: 8px 10px 16px;
 }
 
 .custom-tabs :deep(.v-tab) {
@@ -921,5 +1126,90 @@ export default {
    on one screen. The 16px top/bottom margin is the dominant gap between rows. */
 .compact-mode .setting-item {
   margin: 3px 0;
+}
+
+.wrap-nav-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 8px 10px;
+  background: rgba(var(--v-theme-surface-variant), 0.22);
+  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+.wrap-nav-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--v-border-color), 0.25);
+  background: transparent;
+  color: inherit;
+  font-size: 0.72rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.wrap-nav-pill:hover {
+  background: rgba(var(--v-theme-primary), 0.12);
+}
+.wrap-nav-pill.active {
+  background: rgb(var(--v-theme-primary));
+  color: #ffffff;
+  border-color: rgb(var(--v-theme-primary));
+}
+
+.main-layout-shell {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.main-layout-shell.has-sidebar {
+  height: calc(100vh - 56px);
+}
+.sidebar-nav-rail {
+  width: 72px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 4px;
+  border-inline-end: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  background: rgba(var(--v-theme-surface-variant), 0.16);
+  overflow-y: auto;
+}
+.sidebar-nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 7px 4px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.sidebar-nav-item:hover {
+  background: rgba(var(--v-theme-primary), 0.12);
+}
+.sidebar-nav-item.active {
+  background: rgb(var(--v-theme-primary));
+  color: #ffffff;
+}
+.sidebar-nav-label {
+  font-size: 0.62rem;
+  line-height: 1.15;
+  text-align: center;
+  word-break: break-word;
+}
+.scroll-container.layout-wrap {
+  flex: 1;
+  height: calc(100vh - 134px);
+}
+.scroll-container.layout-sidebar {
+  flex: 1;
+  height: calc(100vh - 56px);
 }
 </style>

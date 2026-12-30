@@ -1,10 +1,10 @@
-// Full-page in-place translation (#177).
+// Full-page translation (#177) with Bilingual / Immersive paragraph mode
+// and legacy in-place replace mode.
 //
-// Toggle: translate every visible text node through the normal translate
-// pipeline and replace the text in place; toggle again to restore the originals.
-// Text is batched (newline-joined) per request to limit API calls; if the
-// translated line count doesn't match the batch, it falls back to per-node.
+// Toggle: translate page paragraphs (bilingual mode) or visible text nodes
+// (replace mode); toggle again to cleanly restore the original page.
 import * as util from "/src/util";
+import { getRtlDir } from "/src/util/lang.js";
 
 const SKIP_TAGS = new Set([
   "SCRIPT",
@@ -15,38 +15,38 @@ const SKIP_TAGS = new Set([
   "SELECT",
   "CODE",
   "PRE",
+  "SVG",
+  "CANVAS",
 ]);
+
+const BLOCK_SELECTOR =
+  "p, li, h1, h2, h3, h4, h5, h6, blockquote, td, th, figcaption, dt, dd";
+const BILINGUAL_CLASS = "mtt-bilingual-block";
+const BILINGUAL_STYLE_ID = "mtt-bilingual-style";
+
 const MAX_TEXT_NODES = 6000; // stop scanning very large pages
-// 1200 was more than bing accepts (it takes google/yandex sized batches but
-// fails from ~1200 chars up), so a bing user could never translate a page and
-// google's fallback to bing failed the same way. 700 is under every engine's
-// limit as measured against the live endpoints.
-// measured in utf-8 bytes, not characters: 700 CJK characters are ~2100 bytes
-// and would blow the same limit we are trying to stay under
 const MAX_BATCH_BYTES = 700;
-const MAX_REQUESTS = 2000; // hard stop, the wall clock below is what usually ends a run
-const MAX_DURATION_MS = 120 * 1000; // a page translate should not run for minutes
-const BATCH_PAUSE_MS = 80; // keep the engines from rate limiting us
-const NODE_REQUEST_WINDOW = 4; // parallel single-node requests in the fallback
-const MAX_CONSECUTIVE_FAILURES = 3; // engine down or throttling: stop asking
+const MAX_REQUESTS = 2000;
+const MAX_DURATION_MS = 120 * 1000;
+const BATCH_PAUSE_MS = 80;
+const NODE_REQUEST_WINDOW = 4;
+const MAX_CONSECUTIVE_FAILURES = 3;
 
 let isTranslated = false;
-let originals = []; // [{ node, text }] for revert
+let originals = []; // [{ node, text }] for replace mode revert
 let busy = false;
 let requestCount = 0;
 let consecutiveFailures = 0;
 let aborted = false;
-let cancelled = false; // a second toggle while running
+let cancelled = false;
 let startedAt = 0;
-// bing answers a newline-joined batch as a single line, so the batch request is
-// pure waste there: after the first mismatch, go straight to per-node
 let batchingUseless = false;
 const encoder = new TextEncoder();
 const byteLen = (text) => encoder.encode(text).length;
 
 export async function togglePageTranslate(setting) {
   if (busy) {
-    cancelled = true; // second press: stop the run instead of ignoring the key
+    cancelled = true;
     return;
   }
   busy = true;
@@ -63,6 +63,61 @@ export async function togglePageTranslate(setting) {
   }
 }
 
+function ensureBilingualStyle() {
+  if (document.getElementById(BILINGUAL_STYLE_ID)) return;
+  const style = document.createElement("style");
+  style.id = BILINGUAL_STYLE_ID;
+  style.textContent = `
+    .${BILINGUAL_CLASS} {
+      display: block !important;
+      margin-top: 4px !important;
+      margin-bottom: 4px !important;
+      padding: 3px 8px !important;
+      border-inline-start: 3px solid rgba(33, 150, 243, 0.75) !important;
+      background: rgba(33, 150, 243, 0.06) !important;
+      border-radius: 0 4px 4px 0 !important;
+      font-size: 0.94em !important;
+      line-height: 1.55 !important;
+      color: inherit !important;
+      opacity: 0.92 !important;
+      white-space: pre-wrap !important;
+      word-break: break-word !important;
+    }
+  `;
+  (document.head || document.documentElement).appendChild(style);
+}
+
+function isInsideSkippedContainer(el) {
+  if (!el) return true;
+  if (el.isContentEditable) return true;
+  if (el.closest("#mttContainer, #mtt-autoreader-bar, [data-mtt='1']")) {
+    return true;
+  }
+  if (el.closest("pre, code, script, style, noscript, svg")) {
+    return true;
+  }
+  return false;
+}
+
+function collectBilingualBlocks() {
+  if (!document.body) return [];
+  const candidates = Array.from(document.body.querySelectorAll(BLOCK_SELECTOR));
+  const blocks = [];
+  for (const el of candidates) {
+    if (blocks.length >= MAX_TEXT_NODES) break;
+    if (isInsideSkippedContainer(el)) continue;
+    if (el.querySelector(`.${BILINGUAL_CLASS}`)) continue;
+    // Skip outer blocks that wrap inner block candidates so we don't duplicate
+    if (el.querySelector(BLOCK_SELECTOR)) continue;
+    const text = (el.innerText || "").replace(/\s+/g, " ").trim();
+    if (!text || text.length < 2) continue;
+    // Skip pure numbers/punctuation
+    if (!/[\p{L}]/u.test(text)) continue;
+    blocks.push({ el, text });
+  }
+  return blocks;
+}
+
 function collectTextNodes() {
   if (!document.body) return [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
@@ -73,8 +128,7 @@ function collectTextNodes() {
       const parent = node.parentElement;
       if (!parent) return NodeFilter.FILTER_REJECT;
       if (SKIP_TAGS.has(parent.tagName)) return NodeFilter.FILTER_REJECT;
-      if (parent.isContentEditable) return NodeFilter.FILTER_REJECT;
-      if (parent.closest("#mttContainer")) return NodeFilter.FILTER_REJECT;
+      if (isInsideSkippedContainer(parent)) return NodeFilter.FILTER_REJECT;
       return NodeFilter.FILTER_ACCEPT;
     },
   });
@@ -96,25 +150,18 @@ function canRequest() {
   );
 }
 
-// A failure used to fan out into one request per text node, so a throttled
-// engine turned a single page into thousands of calls that all came back
-// "<engine> is broken". Stop instead, once, with a reason in the console.
 function abortRun(reason) {
   if (aborted) return;
   aborted = true;
   console.log("MouseTooltipTranslator: page translate stopped - " + reason);
 }
 
-// trackConsecutive is false for the parallel window: those results settle in
-// latency order (failures come back first), so a run of them says nothing about
-// the engine on its own - runWithWindow reports the window as one outcome.
 function noteResult(ok, trackConsecutive) {
   requestCount++;
   if (!trackConsecutive) return;
   noteOutcome(ok);
 }
 
-// the brake: MAX_CONSECUTIVE_FAILURES outcomes in a row with nothing translated
 function noteOutcome(ok) {
   if (ok) {
     consecutiveFailures = 0;
@@ -142,23 +189,14 @@ async function requestOnce(text, targetLang, trackConsecutive = true) {
   }
 }
 
-// A long text node is bigger than any batch, and bing rejects long payloads,
-// so slice it on word boundaries and stitch the answers back together.
-// Each piece carries the separator that was cut away with it: engines trim
-// their answer, so joining the results back with "" would glue the last word of
-// one piece to the first word of the next (and adding a space unconditionally
-// would insert one into languages that don't use them).
 function splitLongText(text, maxBytes) {
   const pieces = [];
   let rest = text;
   while (byteLen(rest) > maxBytes) {
-    // shrink until the piece fits in bytes, then back off to a word boundary
     let end = Math.min(rest.length, maxBytes);
     while (end > 1 && byteLen(rest.slice(0, end)) > maxBytes) {
       end = Math.floor(end * 0.8);
     }
-    // end is a utf-16 index: stepping back off a lone high surrogate keeps an
-    // emoji (or any astral character) from being split into two broken halves
     if (end > 1 && /[\uD800-\uDBFF]/.test(rest[end - 1])) {
       end -= 1;
     }
@@ -172,20 +210,21 @@ function splitLongText(text, maxBytes) {
   return pieces;
 }
 
-async function translateLongNode(node, targetLang) {
+async function translateLongText(text, targetLang) {
   let out = "";
-  for (const piece of splitLongText(node.nodeValue, MAX_BATCH_BYTES)) {
-    if (!canRequest()) return;
+  for (const piece of splitLongText(text, MAX_BATCH_BYTES)) {
+    if (!canRequest()) return null;
     const r = await requestOnce(piece.text, targetLang);
-    if (!r) return; // keep the node untouched rather than half translated
+    if (!r) return null;
     out += r.targetText + piece.separator;
   }
-  replaceText(node, out);
+  return out;
 }
 
 async function translatePage(setting) {
   const targetLang = setting["translateTarget"];
-  const nodes = collectTextNodes();
+  const mode = setting["pageTranslateMode"] || "bilingual";
+
   isTranslated = true;
   originals = [];
   requestCount = 0;
@@ -195,36 +234,66 @@ async function translatePage(setting) {
   batchingUseless = false;
   startedAt = Date.now();
 
+  if (mode === "bilingual") {
+    ensureBilingualStyle();
+    const blocks = collectBilingualBlocks();
+    if (blocks.length > 0) {
+      await runBatchedItems(
+        blocks,
+        (item) => item.text,
+        (item, translated) => insertBilingualBlock(item.el, translated, targetLang),
+        targetLang
+      );
+      return;
+    }
+    // Fallback to text nodes if the page has no standard semantic blocks
+  }
+
+  const nodes = collectTextNodes();
+  await runBatchedItems(
+    nodes,
+    (node) => node.nodeValue,
+    (node, translated) => replaceText(node, translated),
+    targetLang
+  );
+}
+
+async function runBatchedItems(items, getText, applyTranslation, targetLang) {
   let batch = [];
   let len = 0;
   let stoppedEarly = false;
-  for (const node of nodes) {
+
+  for (const item of items) {
     if (!canRequest()) {
       stoppedEarly = true;
       break;
     }
-    const size = byteLen(node.nodeValue);
+    const text = getText(item);
+    const size = byteLen(text);
     if (len + size > MAX_BATCH_BYTES && batch.length) {
-      await translateBatch(batch, targetLang);
+      await translateBatch(batch, getText, applyTranslation, targetLang);
       await wait(BATCH_PAUSE_MS);
       batch = [];
       len = 0;
     }
     if (size > MAX_BATCH_BYTES) {
-      await translateLongNode(node, targetLang); // never fits in a batch
+      const translated = await translateLongText(text, targetLang);
+      if (translated) applyTranslation(item, translated);
       await wait(BATCH_PAUSE_MS);
       continue;
     }
-    batch.push(node);
+    batch.push(item);
     len += size;
   }
+
   if (batch.length) {
     if (canRequest()) {
-      await translateBatch(batch, targetLang);
+      await translateBatch(batch, getText, applyTranslation, targetLang);
     } else {
       stoppedEarly = true;
     }
   }
+
   if (stoppedEarly && !aborted && !cancelled) {
     console.log(
       "MouseTooltipTranslator: page translate stopped early (request or time budget); the rest of the page was left untranslated"
@@ -232,46 +301,37 @@ async function translatePage(setting) {
   }
 }
 
-async function translateBatch(group, targetLang) {
+async function translateBatch(group, getText, applyTranslation, targetLang) {
   let parts = null;
   if (!batchingUseless || group.length === 1) {
-    // one request per batch: each node's text on its own line
-    const joined = group.map((n) => n.nodeValue.replace(/\n/g, " ")).join("\n");
+    const joined = group
+      .map((item) => getText(item).replace(/\n/g, " "))
+      .join("\n");
     const res = await requestOnce(joined, targetLang);
     if (res) {
       const split = res.targetText.split("\n");
       if (split.length === group.length) {
         parts = split;
       } else if (split.length === 1 && group.length > 1) {
-        // the engine threw the line breaks away (bing does this), so the batch
-        // request is pure waste from here on. Only this exact signature counts:
-        // an off-by-one from a trailing newline is a normal per-batch fallback
-        // and must not switch the whole run to per-node.
         batchingUseless = true;
       }
     }
   }
 
   if (parts) {
-    group.forEach((node, i) => replaceText(node, parts[i]));
+    group.forEach((item, i) => applyTranslation(item, parts[i]));
     return;
   }
-  // line count mismatch (or failure): translate each node on its own. bing
-  // collapses newlines, so this path is normal there; everything else in this
-  // file is sequential, which made a per-node run crawl into the time budget -
-  // a small window keeps the engine busy without becoming the old storm.
-  await runWithWindow(group, NODE_REQUEST_WINDOW, async (node) => {
+
+  await runWithWindow(group, NODE_REQUEST_WINDOW, async (item) => {
     if (!canRequest()) return false;
-    const r = await requestOnce(node.nodeValue, targetLang, false);
+    const r = await requestOnce(getText(item), targetLang, false);
     if (!r) return false;
-    replaceText(node, r.targetText);
+    applyTranslation(item, r.targetText);
     return true;
   });
 }
 
-// fn resolves to whether that item was translated. Each window reports one
-// outcome into the shared brake, so a batch failure that the per-node path
-// recovers from does not accumulate towards an abort.
 async function runWithWindow(items, windowSize, fn) {
   for (let i = 0; i < items.length; i += windowSize) {
     if (!canRequest()) return;
@@ -280,8 +340,24 @@ async function runWithWindow(items, windowSize, fn) {
     if (results.length) {
       noteOutcome(results.some(Boolean));
     }
-    await wait(BATCH_PAUSE_MS); // same pacing the batch path gets
+    await wait(BATCH_PAUSE_MS);
   }
+}
+
+function insertBilingualBlock(el, translated, targetLang) {
+  if (!el?.isConnected || !translated || !translated.trim()) return;
+  // Avoid duplicating if the translated text is identical to original
+  const originalNorm = (el.innerText || "").replace(/\s+/g, " ").trim();
+  if (originalNorm.toLowerCase() === translated.trim().toLowerCase()) return;
+
+  const span = document.createElement("span");
+  span.className = `${BILINGUAL_CLASS} notranslate`;
+  span.setAttribute("translate", "no");
+  span.setAttribute("data-mtt", "1");
+  span.setAttribute("contenteditable", "false");
+  span.setAttribute("dir", getRtlDir(targetLang));
+  span.textContent = translated.trim();
+  el.appendChild(span);
 }
 
 function replaceText(node, translated) {
@@ -291,6 +367,9 @@ function replaceText(node, translated) {
 }
 
 function revertPage() {
+  for (const el of document.querySelectorAll(`.${BILINGUAL_CLASS}`)) {
+    el.remove();
+  }
   for (const { node, text } of originals) {
     if (node.isConnected) node.nodeValue = text;
   }
