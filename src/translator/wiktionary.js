@@ -14,14 +14,17 @@ export default class wiktionary {
     if (!word || /\s/.test(word)) {
       return ""; // dictionary lookup only makes sense for a single word
     }
+    // a word at the start of a sentence is capitalised, its entry is not
     let res;
-    try {
-      res = await ky(this.apiUrl + encodeURIComponent(word), {
-        headers: { accept: "application/json" },
-      }).json();
-    } catch (e) {
-      console.log(e);
-      return "";
+    for (const title of new Set([word, word.toLowerCase()])) {
+      try {
+        res = await ky(this.apiUrl + encodeURIComponent(title), {
+          headers: { accept: "application/json" },
+        }).json();
+        break;
+      } catch (e) {
+        console.log(e);
+      }
     }
 
     // prefer the section for the hovered word's language, else the first one

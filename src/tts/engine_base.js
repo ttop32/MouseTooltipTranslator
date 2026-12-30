@@ -7,6 +7,14 @@ export default class EngineTTS {
   }
 
   static async playAudioOffscreen(source, rate, volume, timestamp) {
-    await util.requestPlayTtsOffscreen(source, rate, volume, timestamp);
+    var response = await util.requestPlayTtsOffscreen(
+      source,
+      rate,
+      volume,
+      timestamp
+    );
+    if (response?.isFailed) {
+      throw new Error("TTS audio could not be played");
+    }
   }
 }

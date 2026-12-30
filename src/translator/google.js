@@ -2,6 +2,8 @@ import ky from "ky";
 import BaseTranslator from "./baseTranslator";
 
 var apiUrl = "https://translate.googleapis.com/translate_a/single";
+var maxUrlLength = 8000; // google answers 400 to longer urls
+var retry = { maxRetryAfter: 3000 };
 
 export default class google extends BaseTranslator {
   static async requestTranslate(text, sourceLang, targetLang) {
@@ -15,7 +17,12 @@ export default class google extends BaseTranslator {
         hl: targetLang,
       }).toString() + "&dt=rm&dt=bd&dt=t";
 
-    return await ky(`${apiUrl}?${params}`).json();
+    if (params.length > maxUrlLength) {
+      return await ky
+        .post(apiUrl, { body: new URLSearchParams(params) })
+        .json();
+    }
+    return await ky(`${apiUrl}?${params}`, { retry }).json();
   }
   static async wrapResponse(res, text, sourceLang, targetLang) {
     // Google returns each sentence with its own trailing space (and "\n" for

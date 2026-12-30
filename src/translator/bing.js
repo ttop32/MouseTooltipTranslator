@@ -60,7 +60,7 @@ var bingLangCode = {
   rw: "rw", // Kinyarwanda
   gom: "gom", // Konkani
   ko: "ko", // Korean
-  ku: "ku", // Kurdish
+  ku: "kmr", // Kurdish (Kurmanji)
   ckb: "ku", // Kurdish (Sorani)
   ky: "ky", // Kyrgyz
   lo: "lo", // Lao
@@ -137,7 +137,7 @@ export default class bing extends BaseTranslator {
   static async requestTranslate(text, sourceLang, targetLang) {
     const { token, key, IG, IID, cookie } = await this.getBingAccessToken();
 
-    return await ky
+    const request = ky
       .post(this.useChina ? this.bingChinaBaseUrl : this.bingBaseUrl, {
         headers: {
           "User-Agent": this.customAgent || navigator.userAgent,
@@ -159,6 +159,10 @@ export default class bing extends BaseTranslator {
         }),
       })
       .json();
+    return await request.catch((error) => {
+      this.bingAccessToken = undefined;
+      throw error;
+    });
   }
   static async wrapResponse(res, text, sourceLang, targetLang) {
     if (res && res[0]) {
@@ -172,6 +176,8 @@ export default class bing extends BaseTranslator {
       var targetText = res[0]["translations"][0]["text"];
       return { targetText, detectedLang, transliteration };
     }
+    // bing answers 200 with an error object when the token is refused
+    this.bingAccessToken = undefined;
   }
 
   static async getBingAccessToken() {

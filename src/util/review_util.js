@@ -1,3 +1,5 @@
+import { isFirefox } from "/src/util";
+
 var browser;
 try {
     browser = require("webextension-polyfill");
@@ -23,10 +25,6 @@ function getReviewUrl() {
         return reviewUrlJson["firefox"];
     }
     return reviewUrlJson["default"];
-}
-
-function isFirefox() {
-    return typeof InstallTrigger !== "undefined";
 }
 
 export { getReviewUrl };

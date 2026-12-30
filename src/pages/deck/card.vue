@@ -235,7 +235,7 @@ export default {
     await this.waitSettingLoad();
     document.addEventListener("keydown", this.onKeydown);
 
-    this.deck = new Deck();
+    this.deck = new Deck(this.setting);
     await this.deck.loadDeck();
     this.updateProgress();
     await this.loadNextCard();

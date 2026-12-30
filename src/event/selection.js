@@ -4,18 +4,21 @@
 import $ from "jquery";
 import { debounce } from "lodash";
 import * as util from "/src/util";
+import TextUtil from "/src/util/text_util.js";
 
 var _win = window;
 var prevNoneSelect = false;
 export function enableSelectionEndEvent(
   _window = window,
-  textDetectTime = 0.7
+  textDetectTime = 0.7,
+  signal
 ) {
   _win = _window;
   textDetectTime = Number(textDetectTime) * 1000;
   const triggerSelectionEndWithDelay = debounce(() => {
     triggerSelectionEnd(getSelectionText());
   }, textDetectTime);
+  signal?.addEventListener("abort", triggerSelectionEndWithDelay.cancel);
 
   function isNoneSelectElement(element) {
     try {
@@ -31,7 +34,7 @@ export function enableSelectionEndEvent(
   _win.document.addEventListener(
     "selectionchange",
     triggerSelectionEndWithDelay,
-    false
+    { signal }
   );
 
   // Trigger on mouse up immediately. Helps reduce 700 ms delay during mouse selection.
@@ -45,14 +48,14 @@ export function enableSelectionEndEvent(
 
       triggerSelectionEnd(text);
     },
-    false
+    { signal }
   );
   _win.document.addEventListener(
     "mousedown",
     function (e) {
       prevNoneSelect = isNoneSelectElement(e.target);
     },
-    false
+    { signal }
   );
 }
 
@@ -73,26 +76,28 @@ export function getSelectionText() {
 }
 
 export function getWindowSelection() {
-  var html = getWindowSelectionHtml();
+  var sel = _win?.getSelection();
+  var ranges = [];
+  for (var i = 0; i < (sel?.rangeCount || 0); i++) {
+    ranges.push(sel.getRangeAt(i));
+  }
+  var winText = sel?.toString();
   // ruby reading annotations (<rt>) get duplicated into getSelection().toString()
   // (e.g. NHK Easy News furigana). When the selection contains ruby, use the
-  // furigana-filtered text (extractTextFromHtml drops ruby>rt) instead of the
-  // raw toString so the reading isn't spoken/translated twice (#120).
-  var hasRuby = !!html.querySelector("ruby>rt");
-  var selectText = util.extractTextFromHtml(html);
-  var winText = _win?.getSelection()?.toString();
-  return hasRuby ? selectText || winText : winText || selectText;
+  // furigana-filtered text instead of the raw toString so the reading isn't
+  // spoken/translated twice (#120).
+  if (winText && !ranges.some(hasRuby)) {
+    return winText;
+  }
+  var selectText = TextUtil.filterWord(ranges.map(util.getRangeText).join(""));
+  return selectText || winText;
 }
 
-function getWindowSelectionHtml() {
-  var sel = _win.getSelection();
-  var container = document.createElement("div");
-  if (sel.rangeCount) {
-    for (var i = 0, len = sel.rangeCount; i < len; ++i) {
-      container.appendChild(sel.getRangeAt(i).cloneContents());
-    }
-  }
-  return container;
+function hasRuby(range) {
+  var root = range.commonAncestorContainer;
+  return !!(root.querySelector ? root : root.parentElement)?.querySelector(
+    "ruby>rt"
+  );
 }
 
 //google doc select ==========================

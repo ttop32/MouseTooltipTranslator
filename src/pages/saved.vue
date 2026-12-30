@@ -234,8 +234,8 @@ import { mapState } from "pinia";
 import browser from "webextension-polyfill";
 import * as i18n from "/src/util/i18n.js";
 import { useSettingStore } from "/src/stores/setting.js";
-import { defaultData, settingDict } from "/src/util/setting_default.js";
-import TextUtil from "/src/util/text_util.js";
+import { settingDict } from "/src/util/setting_default.js";
+import { downloadCsv, parseCsv, toCsv } from "/src/util/csv.js";
 
 const t = (key) => i18n.getMessage(key) || key;
 
@@ -381,6 +381,12 @@ export default {
     },
   },
   watch: {
+    // an outside change replaces every entry object, so find the selected again
+    savedList(list) {
+      if (!this.selected.length) return;
+      const keys = new Set(this.selected.map((item) => JSON.stringify(item)));
+      this.selected = list.filter((item) => keys.has(JSON.stringify(item)));
+    },
     pageCount(newCount) {
       if (this.page > newCount) this.page = newCount;
     },
@@ -399,9 +405,7 @@ export default {
     },
   },
   mounted() {
-    this.migrateGroups();
     this.normalizeGroupId();
-    this.migrateRecordWhenToGroup1();
     this.updateItemsPerPage();
     window.addEventListener("resize", this.updateItemsPerPage);
     document.body.classList.add("saved-wide"); // widen this tab past popup cap
@@ -417,39 +421,6 @@ export default {
       const reserved = 220; // header + controls + table head + pagination
       const avail = window.innerHeight - reserved;
       this.itemsPerPage = Math.max(5, Math.floor(avail / rowHeight));
-    },
-    // upgrade stale wordGroups from earlier builds (old "Default" group id 0)
-    // to the new 1-5 scheme. Idempotent: no-op once group 0 is gone.
-    migrateGroups() {
-      const groups = this.groups;
-      if (!groups.some((g) => g.id === 0)) return;
-      let migrated = groups.map((g) =>
-        g.id === 0
-          ? { ...g, id: DEFAULT_GROUP_ID, name: g.name === "Default" ? "Group 1" : g.name }
-          : g
-      );
-      // ensure the preset groups 1-5 all exist
-      for (const preset of defaultData.wordGroups) {
-        if (!migrated.some((g) => g.id === preset.id)) {
-          migrated.push({ ...preset });
-        }
-      }
-      this.setting["wordGroups"] = migrated;
-    },
-    // the old global "Record when" (historyRecordActions) is inherited by the
-    // default group 1 as its auto-save trigger, then cleared (run once)
-    migrateRecordWhenToGroup1() {
-      const actions = this.setting["historyRecordActions"] || [];
-      if (!actions.length) return;
-      const s = actions.includes("select");
-      const m = actions.includes("mouseover");
-      const val = s && m ? "both" : s ? "select" : m ? "mouseover" : null;
-      if (val) {
-        this.setting["wordGroups"] = this.groups.map((g) =>
-          g.id === DEFAULT_GROUP_ID ? { ...g, key: val } : g
-        );
-      }
-      this.setting["historyRecordActions"] = []; // consumed
     },
     // migration: ensure every entry has a groupId (default group 1)
     normalizeGroupId() {
@@ -554,11 +525,12 @@ export default {
     commitGroups() {
       const validIds = new Set(this.editGroups.map((g) => g.id));
       // reassign entries whose group was deleted back to the default group
-      this.setting["historyList"] = this.savedList.map((item) =>
-        validIds.has(item.groupId ?? DEFAULT_GROUP_ID)
-          ? item
-          : { ...item, groupId: DEFAULT_GROUP_ID }
-      );
+      const isValid = (item) => validIds.has(item.groupId ?? DEFAULT_GROUP_ID);
+      if (!this.savedList.every(isValid)) {
+        this.setting["historyList"] = this.savedList.map((item) =>
+          isValid(item) ? item : { ...item, groupId: DEFAULT_GROUP_ID }
+        );
+      }
       this.setting["wordGroups"] = clone(this.editGroups);
       if (this.groupFilter != null && !validIds.has(this.groupFilter)) {
         this.groupFilter = null;
@@ -579,19 +551,14 @@ export default {
     getCsvContent() {
       const headerKey = this.getHeaderKey();
       // export what is currently shown (current group filter + sort order)
-      let csvContent = this.displayList.map((history) => {
-        let line = "";
-        headerKey.forEach((key) => {
-          const value =
-            key === "group" ? this.getGroupName(history.groupId) : history[key];
-          line +=
-            TextUtil.trimAllSpace(String(value ?? "")).replace(/[,#'"]/g, " ") +
-            ",";
-        });
-        return line;
-      });
-      csvContent = [headerKey.join(",")].concat(csvContent).join("\n");
-      return csvContent;
+      return toCsv([
+        headerKey,
+        ...this.displayList.map((history) =>
+          headerKey.map((key) =>
+            key === "group" ? this.getGroupName(history.groupId) : history[key]
+          )
+        ),
+      ]);
     },
     importCSV() {
       const input = document.createElement("input");
@@ -607,19 +574,14 @@ export default {
       input.click();
     },
     parseAndImportCsv(text) {
-      const lines = String(text)
-        .replace(/^﻿/, "")
-        .split(/\r?\n/)
-        .filter((l) => l.trim());
-      if (lines.length < 2) return;
-      const headers = lines[0].split(",").map((h) => h.trim());
+      const [headerRow, ...rows] = parseCsv(text);
+      if (!rows.length) return;
+      const headers = headerRow.map((h) => h.trim());
       const groupByName = {};
       for (const g of this.groups) groupByName[g.name] = g.id;
 
-      const records = lines
-        .slice(1)
-        .map((line) => {
-          const cols = line.split(",");
+      const records = rows
+        .map((cols) => {
           const obj = {};
           headers.forEach((h, i) => (obj[h] = (cols[i] ?? "").trim()));
           return {
@@ -643,17 +605,15 @@ export default {
       );
     },
     downloadCSV() {
-      const csvContent = this.getCsvContent();
-      const url = "data:text/csv;charset=utf-8,%EF%BB%BF" + encodeURI(csvContent);
-      const link = document.createElement("a");
-      link.href = url;
       const groupName =
         this.groupFilter == null
           ? "All"
           : this.groups.find((g) => g.id === this.groupFilter)?.name ||
             this.groupFilter;
-      link.download = `Mouse_Tooltip_Translator_Saved_${groupName}.csv`;
-      link.click();
+      downloadCsv(
+        this.getCsvContent(),
+        `Mouse_Tooltip_Translator_Saved_${groupName}.csv`
+      );
     },
   },
 };

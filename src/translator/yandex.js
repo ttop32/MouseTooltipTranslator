@@ -87,7 +87,6 @@ var yandexLangCode = {
   xh: "xh",
   yi: "yi",
 
-  tl: "tl",
   fil: "tl", // the language list offers Filipino as `fil`; yandex only knows `tl`
   iw: "he",
   jw: "jv",
@@ -100,6 +99,9 @@ export default class yandex extends BaseTranslator {
   static langCodeJson = yandexLangCode;
 
   static async requestTranslate(text, sourceLang, targetLang) {
+    if ([sourceLang, targetLang].includes("zh-TW")) {
+      throw new Error("yandex does not support zh-TW");
+    }
     var uuid = uuidv4().replaceAll("-", "");
     var lang =
       sourceLang == "auto" ? targetLang : `${sourceLang}-${targetLang}`;
@@ -110,7 +112,7 @@ export default class yandex extends BaseTranslator {
           id: `${uuid}-0-0`,
           srv: "android",
         },
-        body: new URLSearchParams(`lang=${lang}&text=${text}`),
+        body: new URLSearchParams({ lang, text }),
       })
       .json();
   }

@@ -10,11 +10,30 @@ import SettingUtil from "/src/util/setting_util.js";
 // <script src="../../pdfInject.js"></script>
 // <script type="module" src="../../doq/doq.js"></script>
 // validateFileURL(file);
-var isPdfSpaceInserted= false;
 var waitCount=[1000,5000,10000,15000,20000,30000,60000]; //ms
 
+blockForeignEmbedder();
 setPdfViewerLocale();
 initPdf();
+
+// any page can embed this viewer, and the file would be loaded with the user's
+// cookies. Our own frame always sits in the page of the file itself. This runs
+// before viewer.mjs, which opens nothing when the file is empty.
+function blockForeignEmbedder() {
+  var embedder = window.location.ancestorOrigins?.[0];
+  if (embedder && embedder !== getFileOrigin()) {
+    history.replaceState("", "", "?file=");
+  }
+}
+
+function getFileOrigin() {
+  try {
+    var { protocol, origin } = new URL(getFileParam());
+    return protocol === "file:" ? "file://" : origin;
+  } catch (error) {
+    return "";
+  }
+}
 
 // Localize the PDF.js viewer toolbar to the chosen UI language (#153). The
 // content script runs at document_start, so the webviewerloaded listener is
@@ -93,19 +112,16 @@ function getFileParam() {
 }
 
 function addCallbackForPdfTextLoad(callback) {
-  //when pdf loaded             //when textlayerloaded
-  document.addEventListener("webviewerloaded", function () {
-    PDFViewerApplication.initializedPromise.then(function () {
-      PDFViewerApplication.eventBus.on("documentloaded", function (event) {
-        window.PDFViewerApplication.eventBus.on(
-          "textlayerrendered",
-          function pagechange(evt) {
-            callback();
-          }
-        );
-      });
-    });
-  });
+  var listen = () =>
+    window.PDFViewerApplication.initializedPromise.then(() =>
+      window.PDFViewerApplication.eventBus.on("textlayerrendered", () => callback())
+    );
+  // the viewer may already be up, because this runs after waiting for jquery
+  if (window.PDFViewerApplication?.initializedPromise) {
+    listen();
+  } else {
+    document.addEventListener("webviewerloaded", listen);
+  }
 }
 
 function checkPdfError() {
@@ -126,29 +142,15 @@ function waitUntilPdfLoad() {
 
 
 // change space system for tooltip
-async function addSpaceBetweenPdfText() {
-
-  if(isPdfSpaceInserted){
-    console.log("PDF space already inserted");
-    return;
-  }else{
-    console.log("Inserting PDF space");
-  }
-
-  // remove all br
-  var brCount = $("br").length;
-  if (brCount == 0) {
-    console.log("No removing <br> elements");
-    return;
-  }
-  console.log("Removed " + brCount + " <br> elements");
-  isPdfSpaceInserted = true;
-  $("br").remove();
-  
-  insertLineBreak();
+// pages are rendered as they are scrolled to; a <br> marks one not handled yet
+function addSpaceBetweenPdfText() {
+  $(".page .textLayer:has(br)").each(function (index, textLayer) {
+    $(textLayer).find("br").remove();
+    insertLineBreak(textLayer);
+  });
 }
 
-function insertLineBreak(){
+function insertLineBreak(textLayer) {
   var prevY;
   var prevLine;
   var newLineScale = 1.3;  // if line gap more than 1.3 times font size, add new line
@@ -156,7 +158,7 @@ function insertLineBreak(){
 
   // add new line for split text
   //only select leaf element, not item has child
-  $(".page span:not(:has(*))").each(function (index, line) {
+  $(textLayer).find("span:not(:has(*))").each(function (index, line) {
     //skip empty line
     if (line?.textContent?.trim() == "") {
       return;
@@ -261,10 +263,10 @@ function checkLocalFileType() {
 }
 
 function isFileUrl(url) {
-  return /^file:\/\/(.*?)/.test(url.toLowerCase());
+  return /^file:\/\//i.test(url);
 }
 function isPdfFileName(url) {
-  return /(.*?)\.pdf$/.test(url.toLowerCase());
+  return /\.pdf([?#]|$)/i.test(url);
 }
 
 // var isIframe = util.inIframe();

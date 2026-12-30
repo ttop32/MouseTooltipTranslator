@@ -221,7 +221,7 @@
 
 <script>
 import browser from "webextension-polyfill";
-import ky from "ky";
+import localLlm from "/src/translator/localLlm.js";
 import { mapState } from "pinia";
 import { useSettingStore } from "/src/stores/setting.js";
 import * as util from "/src/util";
@@ -366,9 +366,8 @@ export default {
     async runAiExplain() {
       if (!this.inputText?.trim()) return;
       this.errorMsg = "";
-      const endpoint = (this.setting?.llmApiEndpoint || "").replace(/\/$/, "");
+      const endpoint = this.setting?.llmApiEndpoint || "";
       const model = this.setting?.llmModel || "";
-      const apiKey = this.setting?.llmApiKey || "";
       if (!endpoint || !model) {
         this.errorMsg =
           "Configure your LLM API Endpoint & Model in Settings first (OpenAI, Gemini, Claude, or Ollama).";
@@ -377,34 +376,24 @@ export default {
 
       this.loadingAi = true;
       try {
-        const headers = { "Content-Type": "application/json" };
-        if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
         const promptText =
           this.aiPrompt?.trim() ||
           `Translate to ${this.targetLang} and briefly explain key vocabulary or grammar.`;
-        const res = await ky
-          .post(`${endpoint}/chat/completions`, {
-            headers,
-            timeout: 60000,
-            retry: 0,
-            json: {
-              model,
-              messages: [
-                {
-                  role: "system",
-                  content:
-                    "You are a concise, helpful bilingual reading and translation assistant.",
-                },
-                {
-                  role: "user",
-                  content: `${promptText}\n\nText:\n${this.inputText.trim()}`,
-                },
-              ],
-              temperature: 0.3,
-            },
-          })
-          .json();
-        this.aiResponse = res?.choices?.[0]?.message?.content?.trim() || "";
+        const res = await localLlm.requestChat(this.setting, model, [
+          {
+            role: "system",
+            content:
+              "You are a concise, helpful bilingual reading and translation assistant.",
+          },
+          {
+            role: "user",
+            content: `${promptText}\n\nText:\n${this.inputText.trim()}`,
+          },
+        ]);
+        this.aiResponse = localLlm.getContent(res);
+        if (!this.aiResponse) {
+          throw new Error("empty response");
+        }
       } catch (e) {
         this.errorMsg = "AI request failed. Check your LLM endpoint, model, and API key.";
       } finally {

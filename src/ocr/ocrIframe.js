@@ -4,23 +4,32 @@
 //3. resend result to host
 
 import Tesseract from "tesseract.js";
-import { waitUntil, WAIT_FOREVER } from "async-wait-until";
 import browser from "webextension-polyfill";
+import { v4 as uuidv4 } from "uuid";
 
 var schedulerList = {};
-var loadingList = {};
+var opencvPort;
+var loadTimeout = 1000 * 120; // first use downloads the language data
 var isDebug = window.name?.includes("Debug") || false;
 
 window.addEventListener(
   "message",
-  async function ({ data }) {
+  async function ({ data, ports }) {
+    // answer only through the port that came with the request; posting to the
+    // parent window would let the page read the captured image and text
+    var port = ports[0];
+    if (!port) {
+      return;
+    }
     if (data.type === "ocr") {
-      doOcr(data);
+      doOcr(data, port);
     } else if (data.type === "init") {
-      await getScheduler(data.lang, data.mode);
-      response({
-        windowPostMessageProxy: data.windowPostMessageProxy,
-      });
+      getScheduler(data.lang, data.mode).then(
+        () => port.postMessage({ type: "initSuccess" }),
+        () => port.postMessage({ type: "initFail" })
+      );
+    } else if (data.type === "segmentBox") {
+      (await getOpencvPort()).postMessage(data, [port]);
     }
   },
   false
@@ -28,9 +37,37 @@ window.addEventListener(
 
 // ocr ===========================================================
 
-async function doOcr(request) {
+// opencv needs a sandboxed page, whose origin is opaque, so the page around us
+// could navigate that frame and pose as it. The random id is only known to the
+// document we loaded, and the port stays bound to that document.
+function getOpencvPort() {
+  opencvPort ??= new Promise((resolve) => {
+    var id = uuidv4();
+    window.addEventListener("message", function onReady({ data, ports }) {
+      if (data?.type === "opencvReady" && data.id === id) {
+        window.removeEventListener("message", onReady);
+        resolve(ports[0]);
+      }
+    });
+    var iframe = document.createElement("iframe");
+    iframe.name = isDebug ? "opencvFrameDebug" : "opencvFrame";
+    iframe.src = browser.runtime.getURL("/opencvHandler.html") + "#" + id;
+    document.body.appendChild(iframe);
+  });
+  return opencvPort;
+}
+
+async function doOcr(request, port) {
   var type = "ocrSuccess";
   var ocrData = [];
+
+  try {
+    await getScheduler(request.lang, request.mode);
+  } catch (err) {
+    console.log(err);
+    port.postMessage({ type: "ocrLoadFail" });
+    return;
+  }
 
   try {
     var canvas = await loadImage(request.base64Url);
@@ -50,14 +87,7 @@ async function doOcr(request) {
     type = "ocrFail";
   }
 
-  response({
-    type,
-    mainUrl: request.mainUrl,
-    base64Url: request.base64Url,
-    lang: request.lang,
-    ocrData,
-    windowPostMessageProxy: request.windowPostMessageProxy,
-  });
+  port.postMessage({ type, ocrData });
 }
 
 function loadImage(url) {
@@ -110,53 +140,52 @@ function getModeId(lang, mode) {
   return lang + "_" + modeFront;
 }
 
-async function getScheduler(lang, mode) {
+function getScheduler(lang, mode) {
   var id = getModeId(lang, mode);
+  schedulerList[id] ??= createScheduler(lang, mode).catch((err) => {
+    delete schedulerList[id]; // let the next request try again
+    throw err;
+  });
+  return schedulerList[id];
+}
 
-  if (schedulerList[id]) {
-    return schedulerList[id];
-  } else if (loadingList[id]) {
-    await waitUntil(() => schedulerList[id], {
-      timeout: WAIT_FOREVER,
-    });
-    return schedulerList[id];
-  }
-  loadingList[id] = true;
-
+async function createScheduler(lang, mode) {
   var scheduler = Tesseract.createScheduler();
   var workerIndexList = mode.includes("auto") ? [0] : [0, 1, 2, 3];
-  var workerPath = browser.runtime.getURL("/tesseract/worker.min.js");
-  var corePath = browser.runtime.getURL(
-    "/tesseract/tesseract-core-lstm.wasm.js"
-  );
-
   var tessedit_pageseg_mode = mode.includes("auto")
     ? Tesseract.PSM.AUTO_ONLY
     : lang.includes("vert")
     ? Tesseract.PSM.SINGLE_BLOCK_VERT_TEXT
     : Tesseract.PSM.SINGLE_BLOCK;
-  await Promise.all(
-    workerIndexList.map(async (i) => {
-      var worker = await Tesseract.createWorker(lang, 1, {
-        workerBlobURL: false,
-        workerPath,
-        corePath,
-        // logger: (m) => console.log(m), // Add logger here
-      });
-
-      await worker.setParameters({
-        user_defined_dpi: "100",
-        tessedit_pageseg_mode,
-      });
-
-      scheduler.addWorker(worker);
-    })
-  );
-
-  schedulerList[id] = scheduler;
-  return schedulerList[id];
+  try {
+    await Promise.all(
+      workerIndexList.map(async () => {
+        var worker = await createWorker(lang);
+        scheduler.addWorker(worker);
+        await worker.setParameters({
+          user_defined_dpi: "100",
+          tessedit_pageseg_mode,
+        });
+      })
+    );
+  } catch (err) {
+    scheduler.terminate();
+    throw err;
+  }
+  return scheduler;
 }
 
-function response(data) {
-  window.parent.postMessage(data, "*");
+// createWorker never settles when the language data fails to load, the failure
+// only reaches errorHandler
+function createWorker(lang) {
+  return new Promise((resolve, reject) => {
+    setTimeout(() => reject(new Error("ocr load timeout")), loadTimeout);
+    Tesseract.createWorker(lang, 1, {
+      workerBlobURL: false,
+      workerPath: browser.runtime.getURL("/tesseract/worker.min.js"),
+      corePath: browser.runtime.getURL("/tesseract/tesseract-core-lstm.wasm.js"),
+      errorHandler: reject,
+      // logger: (m) => console.log(m), // Add logger here
+    }).then(resolve, reject);
+  });
 }

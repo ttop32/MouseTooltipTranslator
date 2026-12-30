@@ -1,7 +1,6 @@
 import { BatchInterceptor } from "@mswjs/interceptors";
 import { XMLHttpRequestInterceptor } from "@mswjs/interceptors/XMLHttpRequest";
 import { FetchInterceptor } from "@mswjs/interceptors/fetch";
-import { debounce } from "throttle-debounce";
 import $ from "jquery";
 import memoize from "memoizee";
 import { waitUntil, WAIT_FOREVER } from "async-wait-until";
@@ -26,8 +25,8 @@ export default class BaseVideo {
   static pausedByExtension = false;
   static isEventListenerLoaded = false;
   static interceptorLoaded = false;
+  static activateCount = 0;
   static scriptUrl = "subtitle.js";
-  static interceptKillTime = 1 * 60 * 1000; //1min
   // how long the player may be kept waiting for the translated track
   static dualSubDeadline = 5000;
   // a failed timedtext answer must not be remembered forever (see below).
@@ -69,7 +68,14 @@ export default class BaseVideo {
   }
 
   static async handleVideo(setting) {
-    if (!this.isVideoSite() || setting["detectSubtitle"] == "null") {
+    if (!this.isVideoSite()) {
+      return;
+    }
+    if (setting["detectSubtitle"] == "null") {
+      if (this.isEventListenerLoaded) {
+        this.initVariable(setting);
+        this.resetInjectScript(setting); // stop the script already in the page
+      }
       return;
     }
     this.initVariable(setting);
@@ -246,7 +252,7 @@ export default class BaseVideo {
       return;
     }
     this.interceptorLoaded = true;
-    this.interceptor.apply();
+    this.applyInterceptor();
     this.interceptor.on("request", async ({ request, requestId }) => {
       if (!this.captionRequestPattern.test(request.url)) {
         return;
@@ -268,7 +274,7 @@ export default class BaseVideo {
         response = await this.requestSubtitleCached(request.url);
         var targetLang = this.getPreferredTargetLang();
         var sourceLang = this.guessSubtitleLang(request.url);
-        sub1 = this.parseSubtitle(response, sourceLang);
+        sub1 = this.parseSubtitle(response, sourceLang, request.url);
         // A failed timedtext fetch parses into an EMPTY track, which is truthy -
         // answering with it left the video with no subtitles at all, and the
         // memoized failure kept it that way. Drop it and let the player's own
@@ -297,7 +303,7 @@ export default class BaseVideo {
                 request.url,
                 targetLang
               );
-              sub2 = this.parseSubtitle(sub2, targetLang);
+              sub2 = this.parseSubtitle(sub2, targetLang, request.url);
               // an empty translated track would merge into a dual sub that is
               // really just the source line; drop it and keep the memo clean
               if (this.isSubtitleEmpty(sub2)) {
@@ -358,13 +364,31 @@ export default class BaseVideo {
   }
 
   static killIntercept() {
+    if (!this.interceptorLoaded) {
+      return;
+    }
     this.interceptor.dispose();
     this.interceptorLoaded = false;
   }
-  static killInterceptDebounce = debounce(
-    this.interceptKillTime,
-    this.killIntercept
-  );
+  // the interceptor clones every fetch it sees, so only caption requests may
+  // reach it now that it stays on for the whole video
+  static applyInterceptor() {
+    var nativeFetch = globalThis.fetch;
+    this.interceptor.apply();
+    var interceptedFetch = globalThis.fetch;
+    globalThis.fetch = (...args) =>
+      this.isCaptionRequest(args[0])
+        ? interceptedFetch(...args)
+        : nativeFetch(...args);
+  }
+  static isCaptionRequest(input) {
+    try {
+      var url = new URL(input?.url ?? input, window.location.href);
+      return this.captionRequestPattern.test(url.href);
+    } catch (error) {
+      return false;
+    }
+  }
 
   // promise:true keeps rejections out of the cache, maxAge keeps a bad answer
   // from sticking for the whole page session (timedtext rate limits come and go)
@@ -525,6 +549,11 @@ export default class BaseVideo {
 
   static async resetInject(data) {
     this.initVariable(data);
+    if (data["detectSubtitle"] == "null") {
+      this.activateCount++; // cancel a pending activation
+      this.killIntercept();
+      return;
+    }
     if (!this.useManualIntercept) {
       this.interceptCaption();
     }
@@ -575,8 +604,20 @@ export default class BaseVideo {
   static callMethodFromInject(name, ...args) {
     this.sendMessageFrame({ type: "callMethod", name, args });
   }
+  // the page can read this message: send only what the injected script needs
+  static injectSettingKeys = [
+    "detectSubtitle",
+    "translateTarget",
+    "langExcludeList",
+    "subtitleButtonToggle",
+  ];
   static resetInjectScript(setting) {
-    this.sendMessageFrame({ type: "resetInjectScript", setting });
+    this.sendMessageFrame({
+      type: "resetInjectScript",
+      setting: Object.fromEntries(
+        this.injectSettingKeys.map((key) => [key, setting[key]])
+      ),
+    });
   }
   static sendMessageFrame(message) {
     window.postMessage(message, "*");

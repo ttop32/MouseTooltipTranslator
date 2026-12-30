@@ -4,9 +4,13 @@
 // 3. expand range for char -> string
 // 4. range to text
 
-import { detect } from "tesseract.js";
 import * as util from "/src/util";
 import { debounce } from "lodash";
+import {
+  getPdfLineSeparator,
+  groupPdfParagraphs,
+  isSamePdfLine,
+} from "/src/util/pdf_text.js";
 
 var clientX = 0;
 var clientY = 0;
@@ -17,42 +21,65 @@ const PARENT_TAGS_TO_EXCLUDE = ["STYLE", "SCRIPT", "TITLE"];
 var setting = {};
 var getKeyDownList = {};
 var mouseTarget = null;
-const nodeLengthCache = new WeakMap();
+let nodeLengthCache = new WeakMap(); // valid during one lookup, pages edit their text
 var prevWordSegIndex = 0;
 
-export function enableMouseoverTextEvent(_window = window, currentSetting, keyDownListGetter) {
+let triggerMouseoverTextWithDelay;
+let hideIfNoTextWithDelay;
+
+export function enableMouseoverTextEvent(
+  _window = window,
+  currentSetting,
+  keyDownListGetter,
+  signal
+) {
   setting = currentSetting;
   getKeyDownList = keyDownListGetter;
-  var textDetectTime = setting?.["mouseoverEventInterval"] || 300;
-  
   _win = _window;
-  textDetectTime = Number(textDetectTime);
-  const triggerMouseoverTextWithDelay = debounce(async () => {
+  updateMouseoverDelay();
+
+  window.addEventListener(
+    "mousemove",
+    (e) => {
+      updateMouseoverXY(e);
+      triggerMouseoverTextWithDelay();
+      hideIfNoTextWithDelay?.();
+    },
+    { signal }
+  );
+  window.addEventListener("scroll", () => triggerMouseoverTextWithDelay(), {
+    signal,
+  });
+  signal?.addEventListener("abort", cancelMouseoverDelay);
+}
+
+function cancelMouseoverDelay() {
+  triggerMouseoverTextWithDelay?.cancel();
+  hideIfNoTextWithDelay?.cancel();
+}
+
+export function updateMouseoverDelay() {
+  cancelMouseoverDelay();
+  const textDetectTime = Number(setting?.["mouseoverEventInterval"] || 300);
+  triggerMouseoverTextWithDelay = debounce(async () => {
     triggerMouseoverText(await getMouseoverText(clientX, clientY));
   }, textDetectTime);
 
   // hiding must follow "Tooltip disappear duration", not the hover delay (#370):
   // once the pointer rests off any text, clear the tooltip after that shorter wait
   const hideDelay = Number(setting?.["tooltipDisappearDuration"]) || 0;
-  const hideIfNoTextWithDelay = debounce(async () => {
-    var x = clientX;
-    var y = clientY;
-    // skip if the pointer moved while we were reading text (a newer run owns it)
-    if (!(await getMouseoverText(x, y)) && x == clientX && y == clientY) {
-      triggerMouseoverText("");
-    }
-  }, hideDelay);
-
-  window.addEventListener("mousemove", async (e) => {
-    updateMouseoverXY(e);
-    triggerMouseoverTextWithDelay();
-    if (hideDelay < textDetectTime) {
-      hideIfNoTextWithDelay();
-    }
-  });
-  window.addEventListener("scroll", (e) => {
-    triggerMouseoverTextWithDelay();
-  });
+  hideIfNoTextWithDelay =
+    hideDelay < textDetectTime
+      ? debounce(async () => {
+          var x = clientX;
+          var y = clientY;
+          var hovered = await getMouseoverText(x, y);
+          // skip if the pointer moved while we were reading text (a newer run owns it)
+          if (!hovered.mouseoverText && x == clientX && y == clientY) {
+            triggerMouseoverText(hovered);
+          }
+        }, hideDelay)
+      : null;
 }
 
 export async function forceTriggerMouseoverText() {
@@ -175,6 +202,12 @@ function expandRange(range, type, useSegmentation) {
     if (!range || !range.startContainer || !range.startContainer.isConnected) {
       return;
     }
+    if (util.isPDFViewer()) {
+      const pdfRange = expandPdfRange(range, type);
+      if (pdfRange) {
+        return pdfRange;
+      }
+    }
     if (type == "container") {
       // get whole text paragraph
       range = getContainerRange(range);
@@ -189,6 +222,82 @@ function expandRange(range, type, useSegmentation) {
   } catch (error) {
     console.log(error);
   }
+}
+
+function expandPdfRange(range, type) {
+  const node = range.startContainer;
+  const textLayer = node.parentElement?.closest(".textLayer");
+  if (!textLayer || node.nodeType !== Node.TEXT_NODE) {
+    return null;
+  }
+
+  const items = [];
+  const walker = document.createTreeWalker(textLayer, NodeFilter.SHOW_TEXT);
+  let textNode;
+  while ((textNode = walker.nextNode())) {
+    if (!textNode.data.trim() && textNode !== node) {
+      continue;
+    }
+    const { left, right, top, bottom } =
+      textNode.parentElement.getBoundingClientRect();
+    items.push({ node: textNode, left, right, top, bottom });
+  }
+  const paragraph = groupPdfParagraphs(items).find((list) =>
+    list.some((item) => item.node === node)
+  );
+
+  // same length as the text nodes plus separators, to map an index back to a node
+  let text = "";
+  let prev = null;
+  for (const item of paragraph) {
+    const data = item.node.data.replace(/\s/g, " ");
+    if (prev && !isSamePdfLine(prev, item)) {
+      text += getPdfLineSeparator(text, data);
+    }
+    item.start = text.length;
+    text += data;
+    prev = item;
+  }
+
+  // longer text is not translated at all, so fall back to the sentence
+  if (type === "container" && text.length > 1000) {
+    type = "sentence";
+  }
+  let start = 0;
+  let end = text.length;
+  if (type !== "container") {
+    const index =
+      paragraph.find((item) => item.node === node).start +
+      getPointedOffset(range);
+    const segment = getWordSegmentInfo(text, type).find(
+      (meta) => meta.index <= index && index < meta.index + meta.segment.length
+    );
+    if (segment) {
+      start = segment.index;
+      end = segment.index + segment.segment.length;
+    }
+  }
+
+  const first = paragraph.findLast((item) => item.start <= start);
+  const last = paragraph.findLast((item) => item.start < end);
+  const output = document.createRange();
+  output.setStart(first.node, Math.min(start - first.start, first.node.length));
+  output.setEnd(last.node, Math.min(end - last.start, last.node.length));
+  return output;
+}
+
+// a caret on the right half of a character sits after it
+function getPointedOffset(range) {
+  const { startContainer: node, startOffset } = range;
+  if (startOffset > 0) {
+    const charRange = document.createRange();
+    charRange.setStart(node, startOffset - 1);
+    charRange.setEnd(node, startOffset);
+    if (startOffset >= node.length || isPointInRange(charRange, clientX, clientY)) {
+      return startOffset - 1;
+    }
+  }
+  return startOffset;
 }
 
 function getContainerRange(rangeOri) {
@@ -376,7 +485,7 @@ export function getTextRange(textNode) {
 
 export function getCharRanges(textNode) {
   var ranges = [];
-  for (let i = 0; i < textNode.length - 1; i++) {
+  for (let i = 0; i < textNode.length; i++) {
     var range = document.createRange();
     range.setStart(textNode, i);
     range.setEnd(textNode, i + 1);
@@ -541,6 +650,7 @@ function filterWordSegInfo(wordSegInfo, char) {
 }
 
 function findWordRange(wordSegInfo, textNode, x, y) {
+  nodeLengthCache = new WeakMap();
   // Sort wordSegInfo by previous word segment index
   wordSegInfo.sort((a, b) => {
     const distanceA = Math.abs(a.itemIndex - prevWordSegIndex);
@@ -660,7 +770,7 @@ export function getNextExpandedRange(range, detectType) {
     nextRange = null; // nothing new here
   }
 
-  if (nextRange) return nextRange;
+  if (nextRange && !isPdfViewerUi(nextRange)) return nextRange;
 
   // normal advance found nothing new (a text-less gap or the end of a block).
   // Walk forward to the next unread text and expand from there, so the reader
@@ -670,13 +780,22 @@ export function getNextExpandedRange(range, detectType) {
   return getForwardExpandedRange(range, detectType);
 }
 
+// the text after the last page belongs to the viewer itself
+function isPdfViewerUi(range) {
+  return (
+    util.isPDFViewer() &&
+    !document.getElementById("viewer")?.contains(range.endContainer)
+  );
+}
+
 const MAX_FORWARD_SKIPS = 10; // un-expandable spots to step over before giving up
 
 function getForwardExpandedRange(range, detectType) {
   const doc = range.endContainer.ownerDocument || document;
   if (!doc.body) return null;
 
-  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT, {
+  const root = (util.isPDFViewer() && doc.getElementById("viewer")) || doc.body;
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: (n) =>
       n.textContent && n.textContent.trim()
         ? NodeFilter.FILTER_ACCEPT
@@ -743,6 +862,7 @@ function getFirstTextInNode(node) {
 }
 
 function getNextRange(range, offsetIncrement = 1) {
+  nodeLengthCache = new WeakMap();
   const endContainer = range.endContainer;
   const endOffset = range.endOffset;
   const rangeClone = range.cloneRange();
@@ -834,10 +954,10 @@ function getGoogleDocRect(x, y) {
 
 function getGoogleDocCaretRange(rect, x, y) {
   const text = rect?.getAttribute("aria-label");
-  const textNode = document.createTextNode(text);
-  const textElement = createTextOverlay(rect, text, textNode);
+  if (!text || rect.tagName !== "rect") return {};
 
-  if (!text || !textElement || !textNode) return {};
+  const textNode = document.createTextNode(text);
+  const textElement = createTextOverlay(rect, textNode);
 
   let range = document.createRange();
   let start = 0;
@@ -850,7 +970,7 @@ function getGoogleDocCaretRange(rect, x, y) {
     if (isPointInAnyRect(x, y, rects)) {
       start = mid;
     } else {
-      if (x > range.getClientRects()[0].right) {
+      if (x > rects[0]?.right) {
         start = end;
       } else {
         end = mid;
@@ -861,9 +981,7 @@ function getGoogleDocCaretRange(rect, x, y) {
   return { textElement, range };
 }
 
-function createTextOverlay(rect, text, textNode) {
-  if (!rect || rect.tagName !== "rect") return {};
-
+function createTextOverlay(rect, textNode) {
   const textElement = document.createElementNS(
     "http://www.w3.org/2000/svg",
     "text"

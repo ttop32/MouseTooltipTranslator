@@ -3,6 +3,7 @@
 // import { francAll } from "franc";
 import { waitUntil, WAIT_FOREVER } from "async-wait-until";
 import TextUtil from "/src/util/text_util.js";
+import { isSamePdfLine, joinPdfText } from "/src/util/pdf_text.js";
 import { WindowPostMessageProxy } from "window-post-message-proxy";
 
 var browser;
@@ -78,7 +79,7 @@ export function cacheFn(fn) {
 
   return async function () {
     var args = arguments;
-    var key = [].slice.call(args).join("");
+    var key = JSON.stringify([...args]);
     if (10000 < Object.keys(cache).length) {
       cache = {}; //numbers.shift();
     }
@@ -86,8 +87,11 @@ export function cacheFn(fn) {
     if (cache[key]) {
       return cache[key];
     } else {
-      cache[key] = await fn.apply(this, args);
-      return cache[key];
+      var result = await fn.apply(this, args);
+      if (result) {
+        cache[key] = result;
+      }
+      return result;
     }
   };
 }
@@ -135,7 +139,9 @@ export function postFrame(data) {
 
 export function addFrameListener(type, handler) {
   window.addEventListener("message", function (event) {
-    if (event?.data?.type == type) {
+    // only our own viewer iframe reports here
+    var extOrigin = new URL(browser.runtime.getURL("/")).origin;
+    if (event?.data?.type == type && event.origin == extOrigin) {
       handler(event?.data);
     }
   });
@@ -264,9 +270,8 @@ export function isPDFViewer() {
 }
 
 export function isGoogleDoc() {
-  return (
-    document.location.href.includes("https://docs.google.com/document") ||
-    document.location.href.includes("https://docs.google.com/presentation")
+  return /^https:\/\/docs\.google\.com\/(document|presentation)/.test(
+    document.location.href
   );
 }
 
@@ -318,6 +323,19 @@ export function getCurrentUrl() {
   return window.location != window.parent.location
     ? document.referrer
     : document.location.href;
+}
+
+// url of the page the tab shows. An iframe can't read it by itself, and its
+// referrer may be missing or cut down to the origin.
+export async function getTabUrl() {
+  if (!isIframe()) {
+    return document.location.href;
+  }
+  var url = await Promise.race([
+    sendMessage({ type: "getTabUrl" }),
+    new Promise((resolve) => setTimeout(resolve, 1000)),
+  ]);
+  return typeof url == "string" && url ? url : getCurrentUrl();
 }
 
 export function getDateNow() {
@@ -378,20 +396,61 @@ export function isEdge() {
   );
 }
 
-export function extractTextFromHtml(html) {
-  filterJapanFurigana(html);
-  var text=html.textContent;
-  text = TextUtil.filterWord(text); //filter out one that is url,no normal char
-  return text
+export function extractTextFromRange(range, maxLength) {
+  //filter out one that is url,no normal char
+  return TextUtil.filterWord(getRangeText(range), maxLength);
 }
 
-export function extractTextFromRange(range) {
-  var rangeHtml = range.cloneContents();
-  return extractTextFromHtml(rangeHtml);
-}
-
-export function filterJapanFurigana(html) {
-  html.querySelectorAll("ruby>rt").forEach((e) => e.remove());
+// reads the text nodes instead of cloneContents(): cloning reloads images and
+// runs custom element constructors of the page
+export function getRangeText(range) {
+  var root = range.commonAncestorContainer;
+  if (root.nodeType == Node.TEXT_NODE) {
+    return root.data.slice(range.startOffset, range.endOffset);
+  }
+  var isPdf = isPDFViewer();
+  var walker = (root.ownerDocument || root).createTreeWalker(
+    root,
+    NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT
+  );
+  var text = "";
+  var prevElement = null;
+  var isStarted = false;
+  for (var node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!range.intersectsNode(node)) {
+      if (isStarted) {
+        break;
+      }
+      continue;
+    }
+    isStarted = true;
+    if (node.nodeType != Node.TEXT_NODE) {
+      text += node.nodeName == "BR" && !isPdf ? "\n" : "";
+      continue;
+    }
+    // ruby reading annotation (furigana)
+    if (node.parentElement?.closest("ruby>rt")) {
+      continue;
+    }
+    var start = node == range.startContainer ? range.startOffset : 0;
+    var end = node == range.endContainer ? range.endOffset : node.length;
+    var part = node.data.slice(start, end);
+    if (isPdf && part.trim()) {
+      var element = node.parentElement;
+      var isNewLine =
+        prevElement &&
+        prevElement != element &&
+        !isSamePdfLine(
+          prevElement.getBoundingClientRect(),
+          element.getBoundingClientRect()
+        );
+      text = isNewLine ? joinPdfText(text, part) : text + part;
+      prevElement = element;
+    } else {
+      text += part;
+    }
+  }
+  return text;
 }
 
 export function clearSelection()
@@ -535,7 +594,14 @@ export async function requestStopSpeechRecognitionOffscreen() {
   });
 }
 
+var stopTtsTimestamp = 0;
+
 export async function requestPlayTtsOffscreen(source, rate, volume, timestamp) {
+  await createOffscreen();
+  // a stop that found no document to notify still cancels this request
+  if (Number(timestamp) < stopTtsTimestamp) {
+    return {};
+  }
   return await sendMessageOffscreen({
     type: "playAudioOffscreen",
     data: {
@@ -548,6 +614,10 @@ export async function requestPlayTtsOffscreen(source, rate, volume, timestamp) {
 }
 
 export async function requestStopTtsOffscreen(timestamp) {
+  stopTtsTimestamp = Math.max(stopTtsTimestamp, Number(timestamp));
+  if (!(await hasOffscreen())) {
+    return {};
+  }
   return await sendMessageOffscreen({ type: "stopTTSOffscreen", data: { timestamp } });
 }
 
@@ -557,6 +627,9 @@ export async function requestPauseResumeTTS() {
 }
 // background -> offscreen, with the explicit action so background owns the state
 export async function requestPauseResumeTtsOffscreen(action) {
+  if (!(await hasOffscreen())) {
+    return {};
+  }
   return await sendMessageOffscreen({ type: "pauseResumeTTSOffscreen", data: { action } });
 }
 
@@ -603,7 +676,10 @@ function handleFirefoxOffscreen() {
       let iframe = document.createElement('iframe');
       iframe.src = "offscreen.html";
       iframe.style.display = "none";
-      document.body.appendChild(iframe);
+      return new Promise((resolve) => {
+        iframe.onload = () => resolve();
+        document.body.appendChild(iframe);
+      });
     }
   }
 }
@@ -611,10 +687,34 @@ function handleFirefoxOffscreen() {
 
 
 //open side window =======================
+var creatingOffscreen = null;
+
+// callers share one creation, so none of them messages a half-loaded document
+export function createOffscreen() {
+  creatingOffscreen ??= createOffscreenDocument().finally(() => {
+    creatingOffscreen = null;
+  });
+  return creatingOffscreen;
+}
+
+async function hasOffscreen() {
+  await creatingOffscreen;
+  if (checkFirefox()) {
+    return !!getOffscreenIframe();
+  }
+  if (!browser?.runtime?.getContexts) {
+    return true;
+  }
+  var contexts = await browser.runtime.getContexts({
+    contextTypes: ["OFFSCREEN_DOCUMENT"],
+  });
+  return contexts.length > 0;
+}
+
 // Create the offscreen document
-export async function createOffscreen() {
+async function createOffscreenDocument() {
   if (typeof browser === "undefined" || !browser.offscreen) {
-    handleFirefoxOffscreen();
+    await handleFirefoxOffscreen();
     return;
   }
   try {

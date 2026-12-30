@@ -124,7 +124,7 @@ export default {
   },
   async mounted() {
     await this.waitSettingLoad();
-    this.deck = new Deck();
+    this.deck = new Deck(this.setting);
     await this.deck.loadDeck();
     this.filterTagOptions = this.deck.getAllFilterTag();
     this.updateProgress();
@@ -166,10 +166,11 @@ export default {
       this.playProgressList = this.deck.countRemainCard();
     },
     async resetFlashcard() {
-      this.deck.resetFlashcard();
+      await this.deck.resetFlashcard();
       this.$router.go(0);
     },
     async handleTagChanged() {
+      await this.$nextTick(); // the chip updates the selected tags after its click
       await this.deck.loadDeck();
       this.updateProgress();
     },

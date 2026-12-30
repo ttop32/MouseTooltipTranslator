@@ -16,7 +16,6 @@ import re
 translator = Translator()
 
 
-isCode= False
 input_file = "./doc/pages/intro/intro.md"
 output_dir = "./doc/pages/intro"
 
@@ -45,8 +44,6 @@ async def translate(text, lang):
 
 
 async def main():
-    global isCode
-
     if not os.path.exists(output_dir):
         os.makedirs(output_dir)
 
@@ -54,14 +51,15 @@ async def main():
         lines = f.readlines()
 
     for lang in tqdm(localeList):
+        isCode = False
         translated_lines = []
         for line in lines:
             text=""
-            if not isCode or ("```" in line):
-                isCode=True
+            line=line.rstrip("\n")
+            if "```" in line:
+                isCode=not isCode
                 text=line
-            elif isCode and ("```" in line):
-                isCode=False
+            elif isCode:
                 text=line
             elif "!" in line:
                 text=line

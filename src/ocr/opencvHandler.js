@@ -1,26 +1,25 @@
-import { waitUntil, WAIT_FOREVER } from "async-wait-until";
+import { waitUntil } from "async-wait-until";
 
 var isDebug = window.name?.includes("Debug") || false;
 
-window.addEventListener(
-  "message",
-  ({ data }) => {
-    if (data.type === "segmentBox") {
-      segmentBox(data);
-    } else if (data.type === "resizeImage") {
-      resizeImage(data);
-    }
-  },
-  false
+const maxPixels = 8000000; // long webtoon strips
+
+// Hand a private port to the ocr page, see getOpencvPort in ocrIframe.js.
+// location.origin stays the extension origin although this page is sandboxed.
+const { port1, port2 } = new MessageChannel();
+port1.onmessage = ({ data, ports }) => segmentBox(data, ports[0]);
+window.parent.postMessage(
+  { type: "opencvReady", id: location.hash.slice(1) },
+  location.origin,
+  [port2]
 );
 
-async function segmentBox(request, isResize = true) {
+async function segmentBox(request, port, isResize = true) {
   var type = "segmentSuccess";
   var resultBboxList = [];
   var base64 = request.base64Url;
   var ratio = 1;
   var mode = request.mode;
-  var opencvImg;
 
   try {
     await waitOpencvLoad();
@@ -31,10 +30,10 @@ async function segmentBox(request, isResize = true) {
     base64 = canvas1.toDataURL();
 
     // get bbox from image
-    var { bboxList, preprocessedSourceImage } = detectText(canvas1, mode);
+    var { bboxList, preprocessedImage } = detectText(canvas1, mode);
 
-    if (preprocessedSourceImage && mode.includes("useOpencvImg")) {
-      base64 = opencvMatToBase64(preprocessedSourceImage);
+    if (preprocessedImage && mode.includes("useOpencvImg")) {
+      base64 = preprocessedImage;
     }
 
     resultBboxList = resultBboxList.concat(bboxList);
@@ -43,15 +42,11 @@ async function segmentBox(request, isResize = true) {
     type = "segmentFail";
   }
 
-  response({
+  port.postMessage({
     type,
-    mainUrl: request.mainUrl,
     base64Url: base64,
-    lang: request.lang,
     bboxList: resultBboxList,
-    opencvImg,
     ratio,
-    windowPostMessageProxy: request.windowPostMessageProxy,
   });
 }
 
@@ -59,24 +54,14 @@ async function waitOpencvLoad() {
   await waitUntil(() => {
     try {
       let mat = cv?.matFromArray(2, 3, cv?.CV_8UC1, [1, 2, 3, 4, 5, 6]);
-      return mat?.cols;
+      let cols = mat?.cols;
+      mat?.delete();
+      return cols;
     } catch (error) {
       console.log(error);
     }
     return "";
-  });
-}
-
-async function resizeImage(request) {
-  var canvas1 = await loadImage(request.base64Url);
-  var [canvas2, ratio] = preprocessImage(canvas1);
-  base64 = canvas2.toDataURL();
-
-  response({
-    base64Url: base64,
-    cvratio: ratio,
-    windowPostMessageProxy: request.windowPostMessageProxy,
-  });
+  }, { timeout: 30000 });
 }
 
 function loadImage(url) {
@@ -95,31 +80,41 @@ function loadImage(url) {
   });
 }
 
-function response(data) {
-  window.parent.postMessage(data, "*");
+// opencv=========================================
+// opencv objects live in the wasm heap and are never garbage collected
+function detectText(canvasIn, mode) {
+  const mats = [];
+  const track = (mat) => {
+    mats.push(mat);
+    return mat;
+  };
+  try {
+    return detectTextTracked(canvasIn, mode, track);
+  } finally {
+    mats.forEach((mat) => !mat.isDeleted() && mat.delete());
+  }
 }
 
-// opencv=========================================
-function detectText(canvasIn, mode) {
+function detectTextTracked(canvasIn, mode, track) {
   // https://github.com/qzane/text-detection
 
-  let src = cv.imread(canvasIn);
-  let dst = new cv.Mat();
+  let src = track(cv.imread(canvasIn));
+  let dst = track(new cv.Mat());
   var bboxList = [];
   var w = src.cols;
   var h = src.rows;
   var paddingSize = 10;
-  let contours = new cv.MatVector();
-  let hierarchy = new cv.Mat();
+  let contours = track(new cv.MatVector());
+  let hierarchy = track(new cv.Mat());
   var preprocessedSourceImage;
 
   if (mode.includes("small")) {
     var ksize = new cv.Size(12, 12);
-    var element = cv.getStructuringElement(cv.MORPH_RECT, ksize);
+    var element = track(cv.getStructuringElement(cv.MORPH_RECT, ksize));
     cv.cvtColor(src, dst, cv.COLOR_RGBA2GRAY, 0);
   } else if (mode.includes("black") || mode.includes("white")) {
     var ksize = new cv.Size(15, 15);
-    var element = cv.getStructuringElement(cv.MORPH_RECT, ksize);
+    var element = track(cv.getStructuringElement(cv.MORPH_RECT, ksize));
 
     // Invert colors for black mode
     if (mode.includes("black")) {
@@ -133,13 +128,10 @@ function detectText(canvasIn, mode) {
     showDebugImage(dst, mode);
     
     // Create floodfill masks for each edge
-    let combinedFloodMask = new cv.Mat(
-      dst.rows,
-      dst.cols,
-      cv.CV_8U,
-      new cv.Scalar(0)
+    let combinedFloodMask = track(
+      new cv.Mat(dst.rows, dst.cols, cv.CV_8U, new cv.Scalar(0))
     );
-    var combinedFloodVisited = new Set();
+    var combinedFloodVisited = new Uint8Array(dst.rows * dst.cols);
     const corners = [
       { x: 0, y: 0 },
       { x: dst.cols - 1, y: 0 },
@@ -172,12 +164,16 @@ function detectText(canvasIn, mode) {
       new cv.Scalar(0)
     );
     // Flood fill the mask to get the white area
-    let floodFillMask = customFloodFillWithoutCv(dst, { x: 0, y: 0 });
-    cv.bitwise_not(floodFillMask, floodFillMask);
-    floodFillMask = floodFillMask.roi(
-      new cv.Rect(1, 1, floodFillMask.cols - 2, floodFillMask.rows - 2)
+    let floodFillMask = track(
+      customFloodFillWithoutCv(dst, { x: 0, y: 0 })
     );
-    let slicedResultMask = new cv.Mat();
+    cv.bitwise_not(floodFillMask, floodFillMask);
+    floodFillMask = track(
+      floodFillMask.roi(
+        new cv.Rect(1, 1, floodFillMask.cols - 2, floodFillMask.rows - 2)
+      )
+    );
+    let slicedResultMask = track(new cv.Mat());
     cv.bitwise_and(src, src, slicedResultMask, floodFillMask);
     showDebugImage (slicedResultMask, mode);
 
@@ -188,7 +184,7 @@ function detectText(canvasIn, mode) {
     showDebugImage(floodFillMask, mode);
     
     // Enhance color saturation
-    let enhancedImage = new cv.Mat();
+    let enhancedImage = track(new cv.Mat());
     cv.cvtColor(floodFillMask, enhancedImage, cv.COLOR_RGBA2RGB, 0);
     cv.bitwise_not(enhancedImage, enhancedImage); // Ivert colors
     cv.convertScaleAbs(enhancedImage, enhancedImage, 2.0, 0); // Adjust intensity
@@ -199,12 +195,12 @@ function detectText(canvasIn, mode) {
 
     // Update src and dst with the sliced result
     src = floodFillMask;
-    dst = preprocessedSourceImage.clone();
+    dst = track(preprocessedSourceImage.clone());
     cv.cvtColor(dst, dst, cv.COLOR_RGBA2GRAY, 0);
   } else if (mode.includes("contour")) {
     var ksize = new cv.Size(12, 12);
-    var element = cv.getStructuringElement(cv.MORPH_RECT, ksize);
-    let elementDilate = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
+    var element = track(cv.getStructuringElement(cv.MORPH_RECT, ksize));
+    let elementDilate = track(cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3)));
 
     cv.cvtColor(src, dst, cv.COLOR_RGBA2GRAY, 0);
     cv.GaussianBlur(dst, dst, new cv.Size(5, 5), 0, 0, cv.BORDER_DEFAULT);
@@ -222,7 +218,7 @@ function detectText(canvasIn, mode) {
 
 
     // 3. 마스크 생성 (말풍선 내부를 흰색으로 채움)
-    let mask = new cv.Mat(h, w, cv.CV_8U, new cv.Scalar(0));
+    let mask = track(new cv.Mat(h, w, cv.CV_8U, new cv.Scalar(0)));
     cv.drawContours(mask, contours, -1, new cv.Scalar(255), -1); // 내부 채움
   
     cv.dilate(mask, mask, elementDilate, new cv.Point(-1, -1), 2, cv.BORDER_CONSTANT, cv.morphologyDefaultBorderValue());
@@ -233,9 +229,9 @@ function detectText(canvasIn, mode) {
 
     
     // 4. 마스크를 이용해서 원본 이미지에서 말풍선 영역만 추출
-    let result = new cv.Mat();
+    let result = track(new cv.Mat());
     src.copyTo(result, mask); // mask가 255인 부분만 복사됨
-    src= result.clone(); // src에 결과 저장
+    src= track(result.clone()); // src에 결과 저장
     // dst= result.clone(); // dst에 결과 저장
     cv.cvtColor(src, dst, cv.COLOR_RGBA2GRAY, 0);
 
@@ -244,7 +240,7 @@ function detectText(canvasIn, mode) {
   } else {
     //get only contour bounded image to extract manga bubble only
     var ksize = new cv.Size(15, 15);
-    var element = cv.getStructuringElement(cv.MORPH_RECT, ksize);
+    var element = track(cv.getStructuringElement(cv.MORPH_RECT, ksize));
     cv.cvtColor(src, dst, cv.COLOR_RGBA2GRAY, 0);
     cv.GaussianBlur(dst, dst, new cv.Size(5, 5), 0, 0, cv.BORDER_DEFAULT);
     cv.Canny(dst, dst, 30, 150, 3, false);
@@ -258,27 +254,27 @@ function detectText(canvasIn, mode) {
     showDebugImage(dst, mode);
 
     // # Create a mask from the contours, 1for bounded, 2for non bounded, bold not bold
-    let mask1 = new cv.Mat(h, w, cv.CV_8U, new cv.Scalar(0));
+    let mask1 = track(new cv.Mat(h, w, cv.CV_8U, new cv.Scalar(0)));
     cv.drawContours(mask1, contours, -1, new cv.Scalar(255), -1);
-    let mask2 = new cv.Mat(h, w, cv.CV_8U, new cv.Scalar(0, 0, 0));
+    let mask2 = track(new cv.Mat(h, w, cv.CV_8U, new cv.Scalar(0, 0, 0)));
     cv.drawContours(mask2, contours, -1, new cv.Scalar(255), 5);
     cv.bitwise_not(mask2, mask2);
     showDebugImage(mask1, mode);
     showDebugImage(mask2, mode);
 
     // # Bitwise-AND bounded mask with the non bounded mask to remove edges
-    let area_bounded_contour_mask = new cv.Mat();
+    let area_bounded_contour_mask = track(new cv.Mat());
     cv.bitwise_and(mask1, mask1, area_bounded_contour_mask, mask2);
     showDebugImage(area_bounded_contour_mask, mode);
 
 
     cv.cvtColor(src, dst, cv.COLOR_RGBA2GRAY, 0);
     cv.bitwise_and(dst, dst, dst, area_bounded_contour_mask);
-    let area_bounded_contour_mask_inv = new cv.Mat();
+    let area_bounded_contour_mask_inv = track(new cv.Mat());
     cv.bitwise_not(area_bounded_contour_mask, area_bounded_contour_mask_inv);
     showDebugImage(area_bounded_contour_mask, mode);
 
-    let y = new cv.Mat();
+    let y = track(new cv.Mat());
     cv.add(area_bounded_contour_mask_inv, dst, y);
     src = y;
     dst = y;
@@ -308,7 +304,7 @@ function detectText(canvasIn, mode) {
   );
 
   for (let i = 0; i < contours.size(); ++i) {
-    let cnt = contours.get(i);
+    let cnt = track(contours.get(i));
     let area = cv.contourArea(cnt);
     let angle = Math.abs(cv.minAreaRect(cnt).angle);
     let isRightAngle = [0, 90, 180, 270, 360].some(
@@ -391,7 +387,11 @@ function detectText(canvasIn, mode) {
 
     
   bboxList = sortBbox(bboxList);
-  return { bboxList, preprocessedSourceImage };
+  return {
+    bboxList,
+    preprocessedImage:
+      preprocessedSourceImage && opencvMatToBase64(preprocessedSourceImage),
+  };
 }
 
 function showDebugImage(cvImage, mode) {
@@ -414,20 +414,14 @@ function sortBbox(bboxList) {
 }
 
 function image_resize(src, minSize) {
-  var dim;
-  var r;
   var w = src.cols;
   var h = src.rows;
 
   if (!minSize) {
-    return src;
-  } else if (h < w) {
-    r = minSize / h;
-    dim = [parseInt(w * r), minSize];
-  } else {
-    r = minSize / w;
-    dim = [minSize, parseInt(h * r)];
+    return 1;
   }
+  var r = Math.min(minSize / Math.min(w, h), Math.sqrt(maxPixels / (w * h)));
+  var dim = [w, h].map((size) => Math.max(1, Math.round(size * r)));
 
   let dsize = new cv.Size(...dim);
   cv.resize(src, src, dsize, 0, 0, cv.INTER_AREA);
@@ -459,31 +453,28 @@ function customFloodFillWithoutCv(image, startPoint, mask, visited) {
   let rows = image.rows;
   let cols = image.cols;
   var mask = mask || new cv.Mat(rows, cols, cv.CV_8U, new cv.Scalar(0));
-  var visited = visited || new Set(); // 방문한 픽셀을 추적
-  let stack = [startPoint];
-  let originalColor = image.ucharPtr(startPoint.y, startPoint.x)[0];
+  var visited = visited || new Uint8Array(rows * cols); // 방문한 픽셀을 추적
+  let imageData = image.data;
+  let maskData = mask.data;
+  let start = startPoint.y * cols + startPoint.x;
+  let stack = [start];
+  let originalColor = imageData[start];
 
   while (stack.length > 0) {
-    let { x, y } = stack.pop();
-    let key = `${x},${y}`;
+    let index = stack.pop();
+    if (visited[index]) continue;
 
-    // 경계 체크 및 방문 체크를 먼저 수행
-    if (x < 0 || y < 0 || x >= cols || y >= rows || visited.has(key)) continue;
+    visited[index] = 1;
+    if (imageData[index] !== originalColor) continue;
 
-    visited.add(key);
-
-    let currentColor = image.ucharPtr(y, x)[0];
-    if (currentColor !== originalColor) continue;
-
-    mask.ucharPtr(y, x)[0] = 255;
+    maskData[index] = 255;
 
     // 4방향 이웃 픽셀 추가
-    stack.push(
-      { x: x + 1, y },
-      { x: x - 1, y },
-      { x, y: y + 1 },
-      { x, y: y - 1 }
-    );
+    let x = index % cols;
+    if (x + 1 < cols) stack.push(index + 1);
+    if (x > 0) stack.push(index - 1);
+    if (index + cols < visited.length) stack.push(index + cols);
+    if (index >= cols) stack.push(index - cols);
   }
 
   // console.timeEnd("customFloodFillWithoutCv");
@@ -495,7 +486,5 @@ function opencvMatToBase64(mat) {
   canvas.width = mat.cols;
   canvas.height = mat.rows;
   cv.imshow(canvas, mat);
-  var base64 = canvas.toDataURL("image/png");
-  mat.delete();
-  return base64;
+  return canvas.toDataURL("image/png");
 }

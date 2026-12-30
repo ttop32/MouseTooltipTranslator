@@ -50,11 +50,12 @@ export default class Youtube extends BaseVideo {
     // a newer navigation makes every pending activation stale
     var activateId = ++this.activateCount;
     var isStale = () => activateId != this.activateCount;
-    // skip if user caption off, is shorts skip
-    if (
-      this.setting["subtitleButtonToggle"] == "false" ||
-      !this.isVideoUrl(url)
-    ) {
+    if (!this.isVideoUrl(url) || this.setting["detectSubtitle"] == "null") {
+      this.killIntercept();
+      return;
+    }
+    // skip if user caption off
+    if (this.setting["subtitleButtonToggle"] == "false") {
       return;
     }
     this.activeVideoId = this.isEmbedWithoutId(url) ? "" : this.getVideoId(url);
@@ -69,7 +70,6 @@ export default class Youtube extends BaseVideo {
     var { lang, tlang } = await this.guessVideoLang(url);
     if (isStale()) return;
     //turn on caption
-    this.killInterceptDebounce(); // end caption intercept
     await this.interceptCaption(); // start caption intercept
     this.loadCaption(); // turn on caption for embed video
     this.setPlayerCaption(lang, tlang); //turn on caption on specified lang
@@ -131,7 +131,14 @@ export default class Youtube extends BaseVideo {
   //requestSubtitle=============================
   static async requestSubtitle(subUrl, lang, tlang, videoId) {
     if (lang) {
-      subUrl = await this.getTranslatedSubtitleUrl(subUrl, lang);
+      var userSubUrl = await this.getUserGeneratedSubUrl(subUrl, lang);
+      if (userSubUrl) {
+        var userSub = await this.requestUserGeneratedSub(userSubUrl);
+        if (!this.isSubtitleEmpty(userSub)) {
+          return userSub;
+        }
+      }
+      subUrl = this.getTranslatedSubtitleUrl(subUrl, lang);
     }
     var json;
     try {
@@ -157,6 +164,14 @@ export default class Youtube extends BaseVideo {
     }
     return json;
   }
+  static async requestUserGeneratedSub(url) {
+    try {
+      var res = await this.rawFetch(url);
+      return await res.json();
+    } catch (error) {
+      console.log(error);
+    }
+  }
   // youtube's parseSubtitle() turns a failed fetch into a valid-looking track
   // with no events; that is a failure, not a subtitle
   static isSubtitleEmpty(sub) {
@@ -172,30 +187,42 @@ export default class Youtube extends BaseVideo {
     return url;
   }
 
-  static async getTranslatedSubtitleUrl(subUrl, lang) {
-    // get user generated sub url if exist
-    var v = this.getVideoId(subUrl);
-    var url = await this.getUserGeneratedSubUrl(v, lang);
-    // get auto translated sub url
-    if (!url) {
-      var url = new URL(subUrl);
-      url.searchParams.set("tlang", lang);
-    }
+  static getTranslatedSubtitleUrl(subUrl, lang) {
+    var url = new URL(subUrl);
+    url.searchParams.set("tlang", lang);
     return url.toString();
   }
 
-  static async getUserGeneratedSubUrl(v, lang) {
-    var metaData = await this.getYoutubeMetaDataCached(v);
+  static async getUserGeneratedSubUrl(subUrl, lang) {
+    var metaData = await this.getYoutubeMetaDataCached(this.getVideoId(subUrl));
     var captionList =
       metaData?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
     //get one that is selected language sub, not auto generated.
     // guard the filter: when the metadata shape lacks captionTracks a bare
     // .filter() throws and silently kills the whole dual-sub assembly; instead
     // fall through (return "") so the caller uses the tlang auto-translated url.
-    var langUrl = captionList?.filter(
-      (caption) => !caption?.kind && caption.languageCode == lang
-    )?.[0]?.baseUrl;
-    return langUrl ? langUrl + "&fmt=json3" : "";
+    var userCaptionList = captionList?.filter((caption) => !caption?.kind);
+    var langUrl = (
+      userCaptionList?.find((caption) => caption.languageCode == lang) ||
+      userCaptionList?.find((caption) =>
+        isSameLanguage(caption.languageCode, lang)
+      )
+    )?.baseUrl;
+    if (!langUrl) {
+      return "";
+    }
+    var url = new URL(langUrl, this.baseUrl);
+    // the metadata url lacks the player's own parameters (session token, client)
+    for (var [key, value] of new URL(subUrl).searchParams) {
+      if (
+        !url.searchParams.has(key) &&
+        !["lang", "tlang", "kind", "name"].includes(key)
+      ) {
+        url.searchParams.set(key, value);
+      }
+    }
+    url.searchParams.set("fmt", "json3");
+    return url.toString();
   }
 
   // merge a rolling caption chunk into the accumulated line, removing the
@@ -274,8 +301,38 @@ export default class Youtube extends BaseVideo {
     }
   }
 
+  // Show both lines while a cue runs inside prevEv, then prevEv alone again.
+  static splitNestedEvent(prevEv, event) {
+    var prevEnd = prevEv.tStartMs + prevEv.dDurationMs;
+    var eventEnd = event.tStartMs + event.dDurationMs;
+    var bothEnd = Math.min(prevEnd, eventEnd);
+    var rest = prevEnd > eventEnd ? prevEv : event;
+    var both = {
+      ...prevEv,
+      tStartMs: event.tStartMs,
+      dDurationMs: bothEnd - event.tStartMs,
+      segs: [...prevEv.segs, { utf8: "\n" }, ...event.segs],
+    };
+    var tail = {
+      ...rest,
+      tStartMs: bothEnd,
+      dDurationMs: Math.max(prevEnd, eventEnd) - bothEnd,
+      segs: [...rest.segs],
+    };
+    return tail.dDurationMs > 0 ? [both, tail] : [both];
+  }
+  static isAsrSubtitle(subtitle, url) {
+    return (
+      /[?&]kind=asr(&|$)/.test(url) ||
+      subtitle.events.some(
+        (event) =>
+          event.aAppend || event.segs?.some((seg) => seg.tOffsetMs != null)
+      )
+    );
+  }
+
   // concat sub=====================================
-  static parseSubtitle(subtitle, lang) {
+  static parseSubtitle(subtitle, lang, url) {
     if (!subtitle?.events) {
       return {events: [], pens: [{}], wireMagic: "pb3", wpWinPositions: [{}], wsWinStyles: [{}]};
     }
@@ -283,6 +340,7 @@ export default class Youtube extends BaseVideo {
     // direction so word order, embedded LTR runs (e.g. "LLM") and numbers render
     // correctly. wsWinStyleId 2 carries juJustifCode:1 (rtl). (#206)
     var rtl = isRtl(lang);
+    var isAsr = this.isAsrSubtitle(subtitle, url);
     var newEvents = [];
     var pens = [{}]; // pen 0 = default; <font color> runs add entries (below)
     var windowModes = {};
@@ -327,11 +385,47 @@ export default class Youtube extends BaseVideo {
         ? event.tStartMs + event.dDurationMs - prevEv.tStartMs
         : 0;
 
+      var newEvent = {
+        tStartMs: event.tStartMs,
+        dDurationMs: event.dDurationMs,
+        // only override style for RTL; LTR keeps the previous default so its
+        // rendering is byte-for-byte unchanged.
+        ...(rtl ? { wsWinStyleId: 2 } : {}),
+        // preserve inline <font color> styling as json3 pens so the color
+        // renders, instead of leaking the tag as text or stripping the color.
+        segs: this.buildColoredSegs(oneLineSub, pens),
+      };
+      // written captions overlap on purpose (two speakers), only a line that
+      // repeats the previous one is a rolling caption
+      var isRolling =
+        isAsr ||
+        (prevEv &&
+          oneLineSubTrim.startsWith(prevEv.segs.map((s) => s.utf8).join("")));
+      var isNested =
+        prevEv &&
+        !isRolling &&
+        prevEv.tStartMs + prevEv.dDurationMs > event.tStartMs &&
+        event.tStartMs >= prevEv.tStartMs &&
+        (event.tStartMs == prevEv.tStartMs ||
+          event.tStartMs + event.dDurationMs <=
+            prevEv.tStartMs + prevEv.dDurationMs);
+      if (isNested) {
+        forceNewEvent = false;
+        prevHasNewline = hasInternalNewline;
+        if (event.tStartMs == prevEv.tStartMs) {
+          newEvents.pop();
+        }
+        newEvents.push(...this.splitNestedEvent({ ...prevEv }, newEvent));
+        this.trimOverlappingEvent(prevEv, event.tStartMs);
+        continue;
+      }
+
       // Start a new cue whenever cues don't overlap, a newline/window boundary
       // separates them, or merging would chain cues past a single-caption span
       // (preventing overlapping non-ASR cues from merging into the whole transcript).
       if (
         !prevEv ||
+        !isRolling ||
         forceNewEvent ||
         prevEv.tStartMs + prevEv.dDurationMs <= event.tStartMs ||
         prevHasNewline ||
@@ -342,16 +436,7 @@ export default class Youtube extends BaseVideo {
       ) {
         forceNewEvent = false;
         prevHasNewline = hasInternalNewline;
-        newEvents.push({
-          tStartMs: event.tStartMs,
-          dDurationMs: event.dDurationMs,
-          // only override style for RTL; LTR keeps the previous default so its
-          // rendering is byte-for-byte unchanged.
-          ...(rtl ? { wsWinStyleId: 2 } : {}),
-          // preserve inline <font color> styling as json3 pens so the color
-          // renders, instead of leaking the tag as text or stripping the color.
-          segs: this.buildColoredSegs(oneLineSub, pens),
-        });
+        newEvents.push(newEvent);
 
         // Trim the previous cue so overlapping consecutive cues do not stack.
         this.trimOverlappingEvent(prevEv, event.tStartMs);
@@ -371,8 +456,10 @@ export default class Youtube extends BaseVideo {
         ];
 
         // increase duration upto current sub
-        prevEv.dDurationMs =
-          event.tStartMs - prevEv.tStartMs + event.dDurationMs;
+        prevEv.dDurationMs = Math.max(
+          prevEv.dDurationMs,
+          event.tStartMs - prevEv.tStartMs + event.dDurationMs
+        );
       }
     }
 
@@ -472,9 +559,11 @@ export default class Youtube extends BaseVideo {
     // belongs to the video's default audio track instead of whichever is first
     var tracklist = metaData?.captions?.playerCaptionsTracklistRenderer;
     var audioTrack = tracklist?.audioTracks?.[tracklist?.defaultAudioTrackIndex ?? 0];
-    var audioAsr = captionAsr?.filter((sub) =>
-      audioTrack?.captionTrackIndices?.includes(captionMeta.indexOf(sub))
-    );
+    // a dubbed video lists the tracks of every dub for each audio track, with
+    // the original language first
+    var audioAsr = audioTrack?.captionTrackIndices
+      ?.map((index) => captionMeta?.[index])
+      .filter((sub) => sub?.kind);
     // no auto-generated track: only pick a language the video really has
     var manualCaption =
       captionMeta?.find((sub) => isSameLanguage(sub.languageCode, "en")) ||
@@ -503,7 +592,16 @@ export default class Youtube extends BaseVideo {
     };
   }
 
-  static getYoutubeMetaDataCached = memoize(this.getYoutubeMetaData);
+  static getYoutubeMetaDataMemo = memoize(this.getYoutubeMetaData, {
+    promise: true,
+  });
+  static async getYoutubeMetaDataCached(videoId) {
+    var metaData = await this.getYoutubeMetaDataMemo(videoId);
+    if (!metaData?.videoDetails) {
+      this.getYoutubeMetaDataMemo.delete(videoId);
+    }
+    return metaData;
+  }
 
   static async getYoutubeMetaData(videoId) {
     // the player already holds the metadata of the video it is showing

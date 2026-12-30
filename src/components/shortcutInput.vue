@@ -54,8 +54,10 @@
 import {
   eventToShortcut,
   formatShortcutLabel,
+  isComboShortcut,
   isModifierCode,
 } from "/src/util/shortcut.js";
+import { isCharKey } from "/src/util";
 
 export default {
   name: "ShortcutInput",
@@ -143,7 +145,8 @@ export default {
       }
 
       const shortcut = eventToShortcut(e, false);
-      if (shortcut) {
+      // a bare typing key never fires, so keep waiting for a usable one
+      if (shortcut && (isComboShortcut(shortcut) || !isCharKey(shortcut))) {
         this.$emit("update:modelValue", shortcut);
         this.stopRecording();
       }

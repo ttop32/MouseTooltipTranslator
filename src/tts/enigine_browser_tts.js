@@ -3,9 +3,12 @@ import EngineTTS from "./engine_base.js";
 
 export default class BrowserTTS extends EngineTTS {
   static async playTTSEngine(text, voice, lang, rate, volume) {
+    if (!browser?.tts) {
+      return;
+    }
     return new Promise((resolve, reject) => {
-      browser?.tts?.speak(text, {
-        lang,
+      var speaking = browser.tts.speak(text, {
+        ...(lang ? { lang } : {}),
         voiceName: voice,
         volume,
         rate,
@@ -16,6 +19,11 @@ export default class BrowserTTS extends EngineTTS {
             resolve();
           }
         },
+      });
+      // a rejected speak() never sends an event
+      Promise.resolve(speaking).catch((error) => {
+        console.log(error);
+        resolve();
       });
     });
   }

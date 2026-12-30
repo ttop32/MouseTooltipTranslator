@@ -1,3 +1,4 @@
+import _ from "lodash";
 import TextUtil from "/src/util/text_util.js";
 import { langList, ocrLangList, listenLangList } from "/src/util/lang.js";
 import _util from "/src/util/lodash_util.js";
@@ -66,7 +67,6 @@ export var llmProviderEndpoints = {
   openrouter: "https://openrouter.ai/api/v1",
   atlascloud: "https://api.atlascloud.ai/v1",
   martllm: "https://api.martllm.com/v1",
-  githubModels: "https://models.inference.ai.azure.com",
   ollama: "http://localhost:11434/v1",
   lmstudio: "http://localhost:1234/v1",
   rapidmlx: "http://localhost:8000/v1",
@@ -82,7 +82,6 @@ var llmProviderList = {
   "OpenRouter (free models with :free suffix)": "openrouter",
   "Atlas Cloud (OpenAI-compatible gateway)": "atlascloud",
   "MartLLM (OpenAI-compatible gateway)": "martllm",
-  "GitHub Models (free with GitHub token)": "githubModels",
   "Ollama (local)": "ollama",
   "LM Studio (local)": "lmstudio",
   "Rapid-MLX (local, Apple Silicon)": "rapidmlx",
@@ -305,6 +304,10 @@ export var settingDict = {
     visibleWhen: (setting) => setting?.translatorVendor === "localLlm",
     readonlyWhen: (setting) =>
       setting?.llmProvider && setting.llmProvider !== "custom",
+    hintWhen: (setting) =>
+      setting?.llmProvider === "ollama"
+        ? browser.i18n.getMessage("LLM_Ollama_Origins_Hint")
+        : "",
   },
   llmApiKey: {
     default: "",
@@ -1004,6 +1007,12 @@ export var settingDict = {
     optionList: [],
     settingTab: "remains",
   },
+  syncPendingKeys: {
+    default: [],
+    i18nKey: "Sync_Pending_Keys",
+    optionList: [],
+    settingTab: "remains",
+  },
   langPriority: {
     default: { auto: 9999999, null: 9999999 },
     i18nKey: "Language_Priority",
@@ -1105,12 +1114,21 @@ function importSettingOnclickFunc() {
         try {
           const settings = JSON.parse(e.target.result);
 
-          browser.runtime.sendMessage({
-            type: "importSetting",
-            data: settings,
-          });
+          browser.runtime
+            .sendMessage({
+              type: "importSetting",
+              data: settings,
+            })
+            .then((response) => {
+              if (response?.success) {
+                location.reload();
+              } else {
+                alertImportFail();
+              }
+            });
         } catch (error) {
           console.error("Invalid JSON file:", error);
+          alertImportFail();
         }
       };
       reader.readAsText(file);
@@ -1119,11 +1137,21 @@ function importSettingOnclickFunc() {
   input.click();
 }
 
+function alertImportFail() {
+  alert(
+    browser.i18n.getMessage("Import_Failed") ||
+      "This file is not a valid settings backup."
+  );
+}
+
 async function exportSettingOnclickFunc() {
   var data = await browser.runtime.sendMessage({
     type: "exportSetting",
   });
-  const settings = JSON.stringify(data?.settingData, null, 2);
+  if (!data?.settingData) {
+    return;
+  }
+  const settings = JSON.stringify(data.settingData, null, 2);
   const blob = new Blob([settings], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -1138,13 +1166,130 @@ async function exportSettingOnclickFunc() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function resetSettingOnclickFunc() {
-  browser.runtime.sendMessage({
+async function resetSettingOnclickFunc() {
+  await browser.runtime.sendMessage({
     type: "resetSetting",
   });
+  location.reload();
 }
 
 // Default values for settings get only default key
 export var defaultData = Object.fromEntries(
   Object.entries(settingDict).map(([key, value]) => [key, value.default])
 );
+
+// renamed setting keys: oldKey -> newKey
+// when a user has the old key in storage, copy its value to the new key
+// (unless the new key is already set) and remove the old key
+const DEPRECATED_KEY_MAP = {
+  keyToggleMouseoverTextType: "keyHoldMouseoverTextType",
+};
+
+const DEFAULT_GROUP_ID = 1;
+
+// for raw stored / synced / imported keys, returns whether anything changed
+export function migrateSettingData(data) {
+  return [
+    renameDeprecatedKey,
+    migrateWordGroups,
+    migrateRecordWhen,
+    replaceRemovedEngine,
+    replaceRemovedLlmProvider,
+  ]
+    .map((migrate) => migrate(data))
+    .some(Boolean);
+}
+
+function renameDeprecatedKey(data) {
+  var isChanged = false;
+  for (var [oldKey, newKey] of Object.entries(DEPRECATED_KEY_MAP)) {
+    if (data[oldKey] === undefined) {
+      continue;
+    }
+    data[newKey] ??= data[oldKey];
+    delete data[oldKey];
+    isChanged = true;
+  }
+  return isChanged;
+}
+
+// old "Default" group id 0 -> the 1-5 scheme
+function migrateWordGroups(data) {
+  var groups = data.wordGroups;
+  if (!Array.isArray(groups) || !groups.some((g) => g?.id === 0)) {
+    return false;
+  }
+  var hasDefaultGroup = groups.some((g) => g?.id === DEFAULT_GROUP_ID);
+  data.wordGroups = groups
+    .filter((g) => g?.id !== 0 || !hasDefaultGroup)
+    .map((g) =>
+      g.id === 0
+        ? {
+            ...g,
+            id: DEFAULT_GROUP_ID,
+            name: g.name === "Default" ? "Group 1" : g.name,
+          }
+        : g
+    );
+  for (var preset of defaultData.wordGroups) {
+    if (!data.wordGroups.some((g) => g.id === preset.id)) {
+      data.wordGroups.push({ ...preset });
+    }
+  }
+  return true;
+}
+
+// the old global "Record when" becomes the auto-save trigger of group 1
+function migrateRecordWhen(data) {
+  var actions = data.historyRecordActions;
+  if (!Array.isArray(actions) || !actions.length) {
+    return false;
+  }
+  var isSelect = actions.includes("select");
+  var isMouseover = actions.includes("mouseover");
+  if (isSelect || isMouseover) {
+    var key = isSelect && isMouseover ? "both" : isSelect ? "select" : "mouseover";
+    data.wordGroups = (data.wordGroups || defaultData.wordGroups).map((g) =>
+      g.id === DEFAULT_GROUP_ID ? { ...g, key } : g
+    );
+  }
+  data.historyRecordActions = [];
+  return true;
+}
+
+function replaceRemovedEngine(data) {
+  if (
+    data.translatorVendor == null ||
+    Object.values(translatorList).includes(data.translatorVendor)
+  ) {
+    return false;
+  }
+  data.translatorVendor = defaultData.translatorVendor;
+  return true;
+}
+
+// GitHub Models was retired on 2026-07-30
+function replaceRemovedLlmProvider(data) {
+  if (
+    data.llmProvider == null ||
+    Object.values(llmProviderList).includes(data.llmProvider)
+  ) {
+    return false;
+  }
+  var custom = data.llmProviderSettings?.custom;
+  if (custom?.apiEndpoint) {
+    data.llmProviderSettings = {
+      ...data.llmProviderSettings,
+      [data.llmProvider]: {
+        apiEndpoint: data.llmApiEndpoint || "",
+        apiKey: data.llmApiKey || "",
+        model: data.llmModel || "",
+      },
+    };
+    data.llmApiEndpoint = custom.apiEndpoint;
+    data.llmApiKey = custom.apiKey || "";
+    data.llmModel = custom.model || "";
+  }
+  data.llmProvider = "custom";
+  return true;
+}

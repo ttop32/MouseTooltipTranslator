@@ -13,7 +13,62 @@ const OVERLAY_ID = "mtt-region-ocr-overlay";
 const RESULT_ID = "mtt-region-ocr-result";
 const STYLE_ID = "mtt-region-ocr-style";
 
-let isSelecting = false;
+let cancelSelection = null;
+
+const CARD_CSS = `
+  .mtt-region-card {
+    max-width: 420px;
+    min-width: 240px;
+    background: #1e293b;
+    color: #f8fafc;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    font: 400 14px/1.55 system-ui, -apple-system, sans-serif;
+    padding: 10px 12px;
+  }
+  .mtt-region-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #93c5fd;
+  }
+  .mtt-region-actions {
+    display: flex;
+    gap: 6px;
+  }
+  button {
+    background: rgba(255, 255, 255, 0.1);
+    color: #f8fafc;
+    border: none;
+    border-radius: 6px;
+    padding: 3px 8px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  button:hover {
+    background: rgba(255, 255, 255, 0.22);
+  }
+  .mtt-region-translated {
+    font-size: 14px;
+    color: #ffffff;
+    margin-bottom: 6px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .mtt-region-source {
+    font-size: 12px;
+    color: #cbd5e1;
+    border-top: 1px solid rgba(148, 163, 184, 0.25);
+    padding-top: 6px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+`;
 
 function ensureStyles() {
   if (document.getElementById(STYLE_ID)) return;
@@ -48,67 +103,12 @@ function ensureStyles() {
       box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.28) !important;
       pointer-events: none !important;
     }
-    #${RESULT_ID} {
-      position: fixed !important;
-      z-index: 2147483647 !important;
-      max-width: 420px !important;
-      min-width: 240px !important;
-      background: #1e293b !important;
-      color: #f8fafc !important;
-      border: 1px solid rgba(148, 163, 184, 0.35) !important;
-      border-radius: 10px !important;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35) !important;
-      font: 400 14px/1.55 system-ui, -apple-system, sans-serif !important;
-      padding: 10px 12px !important;
-    }
-    #${RESULT_ID} .mtt-region-header {
-      display: flex !important;
-      align-items: center !important;
-      justify-content: space-between !important;
-      gap: 8px !important;
-      margin-bottom: 6px !important;
-      font-size: 12px !important;
-      font-weight: 600 !important;
-      color: #93c5fd !important;
-    }
-    #${RESULT_ID} .mtt-region-actions {
-      display: flex !important;
-      gap: 6px !important;
-    }
-    #${RESULT_ID} button {
-      background: rgba(255, 255, 255, 0.1) !important;
-      color: #f8fafc !important;
-      border: none !important;
-      border-radius: 6px !important;
-      padding: 3px 8px !important;
-      font-size: 12px !important;
-      cursor: pointer !important;
-    }
-    #${RESULT_ID} button:hover {
-      background: rgba(255, 255, 255, 0.22) !important;
-    }
-    #${RESULT_ID} .mtt-region-translated {
-      font-size: 14px !important;
-      color: #ffffff !important;
-      margin-bottom: 6px !important;
-      white-space: pre-wrap !important;
-      word-break: break-word !important;
-    }
-    #${RESULT_ID} .mtt-region-source {
-      font-size: 12px !important;
-      color: #cbd5e1 !important;
-      border-top: 1px solid rgba(148, 163, 184, 0.25) !important;
-      padding-top: 6px !important;
-      white-space: pre-wrap !important;
-      word-break: break-word !important;
-    }
   `;
   (document.head || document.documentElement).appendChild(style);
 }
 
 export function cancelRegionOcr() {
-  isSelecting = false;
-  document.getElementById(OVERLAY_ID)?.remove();
+  cancelSelection?.();
 }
 
 export function closeRegionOcrResult() {
@@ -116,13 +116,12 @@ export function closeRegionOcrResult() {
 }
 
 export function startRegionOcr(setting) {
-  if (isSelecting) {
+  if (cancelSelection) {
     cancelRegionOcr();
     return;
   }
   ensureStyles();
   closeRegionOcrResult();
-  isSelecting = true;
   // take the focus back from an iframe so Esc reaches this frame
   if (document.activeElement?.tagName === "IFRAME") {
     document.activeElement.blur();
@@ -157,10 +156,12 @@ export function startRegionOcr(setting) {
   };
 
   const cleanup = () => {
-    isSelecting = false;
+    cancelSelection = null;
     window.removeEventListener("keydown", onKeyDown, true);
     overlay.remove();
   };
+
+  cancelSelection = cleanup;
 
   overlay.addEventListener("mousedown", (e) => {
     if (e.button !== 0) return;
@@ -241,7 +242,8 @@ async function runRegionCaptureAndOcr(rect, setting) {
 
     showResultCard(rect, {
       sourceText: ocrText,
-      targetText: translated?.targetText || ocrText,
+      targetText:
+        (!translated?.isBroken && translated?.targetText) || ocrText,
       sourceLang: translated?.sourceLang || setting["translateSource"],
       targetLang: translated?.targetLang || setting["translateTarget"],
     });
@@ -278,10 +280,17 @@ function cropImageDataUrl(dataUrl, rect) {
 
 function showResultCard(rect, state) {
   closeRegionOcrResult();
-  ensureStyles();
 
+  // The card shows text from a screen capture, which can include frames the page
+  // is not allowed to read, so it lives in a closed shadow root.
   const card = document.createElement("div");
   card.id = RESULT_ID;
+  const root = card.attachShadow({ mode: "closed" });
+  const style = document.createElement("style");
+  style.textContent = CARD_CSS;
+  const body = document.createElement("div");
+  body.className = "mtt-region-card";
+  root.append(style, body);
   card.className = "notranslate";
   card.setAttribute("translate", "no");
   card.setAttribute("data-mtt", "1");
@@ -292,6 +301,8 @@ function showResultCard(rect, state) {
     Math.max(12, rect.top + rect.height + 10),
     window.innerHeight - 180
   );
+  card.style.setProperty("position", "fixed", "important");
+  card.style.setProperty("z-index", "2147483647", "important");
   card.style.left = `${left}px`;
   card.style.top = `${top}px`;
 
@@ -328,30 +339,30 @@ function showResultCard(rect, state) {
   actions.appendChild(closeBtn);
 
   header.appendChild(actions);
-  card.appendChild(header);
+  body.appendChild(header);
 
   if (state.loading) {
     const loadingEl = document.createElement("div");
     loadingEl.className = "mtt-region-translated";
     loadingEl.textContent = "Recognizing & translating region...";
-    card.appendChild(loadingEl);
+    body.appendChild(loadingEl);
   } else if (state.error) {
     const errEl = document.createElement("div");
     errEl.className = "mtt-region-translated";
     errEl.textContent = state.error;
-    card.appendChild(errEl);
+    body.appendChild(errEl);
   } else {
     const transEl = document.createElement("div");
     transEl.className = "mtt-region-translated";
     transEl.setAttribute("dir", getRtlDir(state.targetLang));
     transEl.textContent = state.targetText;
-    card.appendChild(transEl);
+    body.appendChild(transEl);
 
     const srcEl = document.createElement("div");
     srcEl.className = "mtt-region-source";
     srcEl.setAttribute("dir", getRtlDir(state.sourceLang));
     srcEl.textContent = state.sourceText;
-    card.appendChild(srcEl);
+    body.appendChild(srcEl);
   }
 
   document.documentElement.appendChild(card);

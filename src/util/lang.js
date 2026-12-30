@@ -280,7 +280,35 @@ const LANG_ALIAS = {
   in: "id", // Indonesian
   tl: "fil", // Filipino / Tagalog
   nb: "no", // Norwegian Bokmal
+  ji: "yi", // Yiddish
+  cmn: "zh", // Mandarin
 };
+
+const langCodeByLower = Object.fromEntries(
+  Object.values(langList).map((code) => [code.toLowerCase(), code])
+);
+
+// Map any BCP-47 / browser / engine code to the code used in langList.
+// Unknown codes fall back to their base language.
+export function normalizeLangCode(code) {
+  if (!code) return code;
+  const parts = String(code).trim().replaceAll("_", "-").toLowerCase().split("-");
+  const language = LANG_ALIAS[parts[0]] ?? parts[0];
+  if (language === "zh") {
+    const isTraditional =
+      parts.includes("hant") ||
+      (!parts.includes("hans") &&
+        ["tw", "hk", "mo"].some((region) => parts.includes(region)));
+    return isTraditional ? "zh-TW" : "zh-CN";
+  }
+  const tag = [language, ...parts.slice(1)];
+  return (
+    langCodeByLower[tag.join("-")] ??
+    langCodeByLower[tag.slice(0, 2).join("-")] ??
+    langCodeByLower[language] ??
+    language
+  );
+}
 
 export function isSameLanguage(langA, langB) {
   if (!langA || !langB || langA === "auto" || langB === "auto") {
@@ -303,8 +331,13 @@ export function isSameLanguage(langA, langB) {
   const pb = parse(b);
   if (pa.language !== pb.language) return false;
 
-  // Chinese regional tags (zh-CN/zh-TW/zh-HK) are meaningful for script; don't collapse them.
-  if (pa.language === "zh") return false;
+  // Chinese tags name a script by region or by subtag (zh-CN = zh-Hans, zh-TW =
+  // zh-Hant). A bare `zh` does not say which one, so it never matches.
+  if (pa.language === "zh") {
+    return (
+      pa.hasVariant && pb.hasVariant && normalizeLangCode(a) === normalizeLangCode(b)
+    );
+  }
 
   // If either tag specifies a script, only treat as same when both scripts match.
   if (pa.script || pb.script) {
@@ -348,33 +381,25 @@ export function isLangExcluded(langExcludeList, lang) {
   );
 }
 
+// Scripts follow what the entries in langList are written in: `ku` is Kurmanji
+// (Latin) while `ckb` is Sorani (Arabic).
 export var rtlLangList = [
   "ar", ///Arabic
-  "az", ///Azerbaijani
-  "bm", ///Bambara
+  "bal", ///Baluchi
+  "bm-Nkoo", ///NKo
   "dv", ///Dhivehi
-  "doi", ///Dogri
-  "ha", ///Hausa
   "iw", ///Hebrew
-  "kk", ///Kazakh
-  "ku", ///Kurdish
   "ckb", ///Kurdish Sorani
-  "ky", ///Kyrgyz
-  "ml", ///Malayalam
+  "ks", ///Kashmiri
   "ms-Arab", ///Malay (Jawi)
   "pa-Arab", ///Punjabi (Shahmukhi)
   "ps", ///Pashto
   "fa", ///Persian
+  "fa-AF", ///Dari
   "sd", ///Sindhi
-  "so", ///Somali
-  "su", ///Sundanese
-  "tg", ///Tajik
-  "tk", ///Turkmen
   "ur", ///Urdu
   "ug", ///Uyghur
-  "uz", ///Uzbek
   "yi", ///Yiddish
-  "yo", ///Yoruba
 ]; //right to left language system list
 
 export var bingTtsVoiceList = {
@@ -981,9 +1006,9 @@ export function getLocalizedLangName(code, englishName, uiLang) {
 }
 
 export function isRtl(lang) {
-  return rtlLangList.includes(lang);
+  return rtlLangList.includes(normalizeLangCode(lang));
 }
 
 export function getRtlDir(lang) {
-  return rtlLangList.includes(lang) ? "rtl" : "ltr";
+  return isRtl(lang) ? "rtl" : "ltr";
 }

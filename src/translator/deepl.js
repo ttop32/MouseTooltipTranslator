@@ -42,6 +42,9 @@ export default class deepl extends BaseTranslator {
   static langCodeJson = deeplLangCode;
 
   static async requestTranslate(text, sourceLang, targetLang) {
+    if ([sourceLang, targetLang].includes("zh-TW")) {
+      throw new Error("deepl does not support zh-TW");
+    }
     const post_data = initData(text, sourceLang, targetLang);
     post_data.id = getRandomNumber();
     post_data.params.timestamp = getTimeStamp(getICount(text));

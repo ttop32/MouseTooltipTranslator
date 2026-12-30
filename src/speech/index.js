@@ -3,21 +3,23 @@
 var listenEngine;
 var listening = false;
 
-export function initSpeechRecognition(recognitionCallbackFn, finCallbackFn) {
+export function initSpeechRecognition(
+  recognitionCallbackFn,
+  finCallbackFn,
+  errorCallbackFn
+) {
   // future plan, migration to background service worker
   const SpeechRecognition =
     window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) {
-    return;
+    return false;
   }
   listenEngine = new SpeechRecognition();
   listenEngine.continuous = true;
   listenEngine.interimResults = true;
-  listenEngine.onstart = function () {
-    listening = true;
-  };
   listenEngine.onerror = function (event) {
     console.log(event);
+    errorCallbackFn?.(event.error);
   };
   listenEngine.onend = function () {
     listening = false;
@@ -30,17 +32,23 @@ export function initSpeechRecognition(recognitionCallbackFn, finCallbackFn) {
     var finalTranscript = "";
     for (var i = event.resultIndex; i < event.results.length; ++i) {
       if (event.results[i].isFinal) {
-        finalTranscript = event.results[i][0].transcript;
+        finalTranscript += event.results[i][0].transcript;
         isFinal = true;
       } else {
         interimTranscript += event.results[i][0].transcript;
       }
     }
-    recognitionCallbackFn(finalTranscript || interimTranscript, isFinal);
+    if (isFinal) {
+      recognitionCallbackFn(finalTranscript, true);
+    }
+    if (interimTranscript || !isFinal) {
+      recognitionCallbackFn(interimTranscript, false);
+    }
     // console.log("-------------------------------");
     // console.log(finalTranscript);
     // console.log(interimTranscript);
   };
+  return true;
 }
 
 export function initSpeechRecognitionLang(setting) {
@@ -67,5 +75,12 @@ export function startSpeechRecognition() {
     return;
   }
   // console.log("start listen");
-  listenEngine?.start();
+  // set before onstart: the key can be released while permission is asked
+  listening = true;
+  try {
+    listenEngine.start();
+  } catch (error) {
+    listening = false;
+    console.log(error);
+  }
 }

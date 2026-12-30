@@ -1,7 +1,6 @@
 import _ from "lodash";
 import { v4 as uuidv4 } from "uuid";
 import * as util from "/src/util";
-import SettingUtil from "/src/util/setting_util.js";
 
 import { toRaw } from "vue";
 
@@ -79,10 +78,11 @@ export default class Deck {
     reLearningCard: "reLearningCard",
   };
 
-  constructor() {}
+  constructor(setting) {
+    this.setting = setting;
+  }
 
   async loadDeck() {
-    this.setting = await SettingUtil.loadSetting();
     await this.initCardLen();
     await this.unloadPrevLoadCard();
     await this.loadNewCard();
@@ -385,7 +385,7 @@ export default class Deck {
     var interval1Int = parseInt(interval1);
     var interval2Int = parseInt(interval2);
 
-    if (interval1[interval1.length - 1] == interval1[interval1.length - 1]) {
+    if (interval1[interval1.length - 1] == interval2[interval2.length - 1]) {
       return Math.round((interval1Int + interval2Int) / 2) + unit;
     } else {
       return interval1;
@@ -403,7 +403,7 @@ export default class Deck {
     var interval1Int = parseInt(interval1);
     var interval2Int = parseInt(interval2);
 
-    if (interval1[interval1.length - 1] == interval1[interval1.length - 1]) {
+    if (interval1[interval1.length - 1] == interval2[interval2.length - 1]) {
       return interval1Int - interval2Int;
     } else if (interval1.includes("m")) {
       return -1;
@@ -447,7 +447,7 @@ export default class Deck {
     this.setting["cardTagSelected"] = [];
     this.setting["deckStatus"] = {};
     this.setting["historyList"].map((card) => this.initCard(card));
-    this.save();
+    return this.save();
   }
 
   checkNoMoreCardToPlay() {
@@ -498,7 +498,9 @@ export default class Deck {
   }
 
   save() {
-    toRaw(this.setting).save();
+    // cards are edited in place, save() needs a new array to notice
+    this.setting["historyList"] = [...toRaw(this.setting)["historyList"]];
+    return toRaw(this.setting).save();
   }
   getCheckNextInterval() {}
 

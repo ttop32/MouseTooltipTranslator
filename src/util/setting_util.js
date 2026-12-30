@@ -1,10 +1,11 @@
 import { Setting } from "./setting.js";
-import { defaultData } from "./setting_default.js";
+import { defaultData, migrateSettingData } from "./setting_default.js";
 import { parse } from "bcp-47";
 
 import {
   bingTtsVoiceList,
   googleTranslateTtsLangList,
+  normalizeLangCode,
 } from "/src/util/lang.js";
 import TextUtil from "/src/util/text_util.js";
 var browser;
@@ -17,11 +18,15 @@ try {
 export default class SettingUtil {
   static async loadSetting(settingUpdateCallbackFn) {
     const settingDefault = await this.getDefaultDataAll();
-    return Setting.loadSetting(settingDefault, settingUpdateCallbackFn);
+    return Setting.loadSetting(
+      settingDefault,
+      settingUpdateCallbackFn,
+      migrateSettingData
+    );
   }
 
   static async getDefaultDataAll() {
-    let defaultList = TextUtil.concatJson({}, defaultData);
+    let defaultList = TextUtil.copyJson(defaultData);
     defaultList["translateTarget"] = this.getDefaultLang();
     defaultList = TextUtil.concatJson(
       defaultList,
@@ -35,14 +40,19 @@ export default class SettingUtil {
   }
 
   static parseLocaleLang(localeLang) {
-    const langCovert = {
-      zh: "zh-CN",
-      he: "iw",
-      fil: "tl",
-    };
-    let lang = parse(localeLang).language;
-    lang = langCovert[lang] || lang;
-    return localeLang === "zh-TW" ? "zh-TW" : lang;
+    const locale = String(localeLang || "en").replace(/_/g, "-");
+    const lang = parse(locale).language || locale;
+    return normalizeLangCode(lang === "zh" ? locale : lang);
+  }
+
+  // zh-HK voices speak cantonese; dialects (zh-CN-liaoning) stay on their own
+  static getVoiceLang(localeLang) {
+    if (/^(zh[-_](hk|mo)|yue)\b/i.test(localeLang)) {
+      return "yue";
+    }
+    return /^zh-\w+-\w+/.test(localeLang)
+      ? localeLang
+      : this.parseLocaleLang(localeLang);
   }
 
   static async getDefaultVoice() {
@@ -78,7 +88,7 @@ export default class SettingUtil {
           return;
         }
         for (const item of filtered) {
-          const lang = this.parseLocaleLang(item.lang);
+          const lang = this.getVoiceLang(item.lang);
           voiceList[lang] = voiceList[lang] || [];
           voiceList[lang].push(item.voiceName);
         }
@@ -95,7 +105,7 @@ export default class SettingUtil {
       const voiceList = bingTtsVoiceList[key].map(
         (voiceName) => `BingTTS_${voiceName}`
       );
-      bingTaggedVoiceList[key] = voiceList;
+      bingTaggedVoiceList[this.getVoiceLang(key)] = voiceList;
     }
     return bingTaggedVoiceList;
   }
@@ -103,7 +113,7 @@ export default class SettingUtil {
   static getGoogleTranslateTtsVoiceList() {
     const voiceList = {};
     for (const lang of googleTranslateTtsLangList) {
-      voiceList[lang] = [`GoogleTranslateTTS_${lang}`];
+      voiceList[this.getVoiceLang(lang)] = [`GoogleTranslateTTS_${lang}`];
     }
     return voiceList;
   }
@@ -128,7 +138,7 @@ export default class SettingUtil {
       .filter((i) => i.lang && i.name)
       .sort((x, y) => y.localService - x.localService);
     for (const item of filtered) {
-      const lang = this.parseLocaleLang(item.lang);
+      const lang = this.getVoiceLang(item.lang);
       voiceList[lang] = voiceList[lang] || [];
       voiceList[lang].push(item.name);
     }
@@ -157,26 +167,59 @@ export default class SettingUtil {
     }
   }
 
-  static async resetSetting() {
-    const resetSetting = await this.loadSetting();
-    await resetSetting.clear();
-    resetSetting.save();
-    const settingInstance = await this.loadSetting();
-    settingInstance.save();
-    return settingInstance;
+  // sync on/off is a per-device choice, so a backup never switches it
+  static async importSetting(setting, settingData) {
+    if (!settingData || typeof settingData !== "object") {
+      return false;
+    }
+    const data = TextUtil.copyJson(settingData);
+    if (data.historyRecordActions) {
+      // the migration rewrites the groups, so start from the user's own
+      data.wordGroups ??= TextUtil.copyJson(setting.wordGroups);
+    }
+    migrateSettingData(data);
+    const defaultList = await this.getDefaultDataAll();
+    const accepted = {};
+    for (const key in data) {
+      if (this.isImportable(key, data[key], defaultList[key])) {
+        accepted[key] = data[key];
+      }
+    }
+    if (!Object.keys(accepted).length) {
+      return false;
+    }
+    if (accepted.historyList) {
+      accepted.historyList = accepted.historyList.filter(
+        (item) => item?.sourceText
+      );
+    }
+    setting.loadData(accepted);
+    await setting.save();
+    return true;
   }
 
-  static async importSetting(settingData) {
-    const settingInstance = await this.loadSetting();
-    settingInstance.loadData(settingData);
-    settingInstance.save();
-    return settingInstance;
+  static isImportable(key, value, defaultValue) {
+    if (value == null || ["syncSetting", "syncPendingKeys"].includes(key)) {
+      return false;
+    }
+    if (/^tts(Voice|Rate)_/.test(key)) {
+      return typeof value === "string";
+    }
+    if (defaultValue == null) {
+      return false;
+    }
+    if (typeof defaultValue === "object") {
+      return (
+        typeof value === "object" &&
+        Array.isArray(value) === Array.isArray(defaultValue)
+      );
+    }
+    return typeof value !== "object";
   }
 
-  static async exportSetting() {
-    const settingInstance = await this.loadSetting();
-    const settingData = JSON.parse(JSON.stringify(settingInstance));
+  static exportSetting(setting) {
+    const settingData = TextUtil.copyJson(setting.getPersistData());
+    delete settingData.syncPendingKeys;
     return settingData;
   }
-
 }

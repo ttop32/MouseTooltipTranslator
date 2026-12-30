@@ -2,11 +2,12 @@ import BaseTranslator from "./baseTranslator";
 import { isSameLanguage } from "/src/util/lang.js";
 
 export default class browserAPI extends BaseTranslator {
+  static langCodeJson = { "zh-CN": "zh", "zh-TW": "zh-Hant" };
   static detector = null;
   static translators = {};
 
   static async requestTranslate(text, sourceLang, targetLang) {
-    if (!Translator || !LanguageDetector) {
+    if (typeof Translator === "undefined" || typeof LanguageDetector === "undefined") {
       throw new Error("Chrome Translator API not available. Requires Chrome 138+");
     }
 
@@ -32,7 +33,7 @@ export default class browserAPI extends BaseTranslator {
       // Skip translation if source and target languages are the same
       // (pt vs pt-BR included - the built-in API has no variant pair either)
       if (isSameLanguage(detectedLang, targetLang) || detectedLang === targetLang) {
-        throw new Error("Source and target languages are the same. Translation skipped.");
+        return { targetText: text, detectedLang };
       }
 
       // Preload translator availability
@@ -66,15 +67,10 @@ export default class browserAPI extends BaseTranslator {
       return {
         targetText,
         detectedLang,
-        skipped: false
       };
     } catch (error) {
       console.error("Translation failed:", error);
-      return {
-        targetText: text,
-        detectedLang,
-        skipped: true
-      };
+      throw error;
     }
   }
 
@@ -82,7 +78,6 @@ export default class browserAPI extends BaseTranslator {
     return {
       targetText: res.targetText,
       detectedLang: res.detectedLang,
-      skipped: res.skipped || false
     };
   }
 

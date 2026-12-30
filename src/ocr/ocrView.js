@@ -1,5 +1,4 @@
 import $ from "jquery";
-import { WindowPostMessageProxy } from "window-post-message-proxy";
 import textfit from "textfit";
 import delay from "delay";
 
@@ -8,18 +7,17 @@ import TextUtil from "/src/util/text_util.js";
 import tippy, { sticky, hideAll } from "tippy.js";
 import { getRtlDir } from "/src/util/lang.js";
 
-const windowPostMessageProxy = new WindowPostMessageProxy({
-  suppressWarnings: true,
-});
 var ocrHistory = {};
 var iFrames = {};
 var ocrResultHistory = {}; // store ocr result to avoid duplicate request
 var translatorHistory = {}; // Store translation history to avoid duplicate translations
 var setting;
 var ocrFrameName = "ocrFrame";
-var opencvFrameName = "opencvFrame";
 // var ocrFrameName="ocrFrameDebug"
-// var opencvFrameName="opencvFrameDebug";
+var requestTimeout = 1000 * 180;
+var pendingRequests = new Set();
+var overlayCleanups = [];
+var runningRegionOcr = 0;
 const textSimilarityThreshold = 0.8; // Threshold for text similarity
 var textLengthMultiplier = 7; // Multiplier for text length gap filtering
 
@@ -43,6 +41,20 @@ export async function checkImage(x, y, currentSetting, keyDownList) {
   var lang = setting["ocrLang"];
   makeLoadingMouseStyle(img);
 
+  try {
+    await runImageOcr(img, lang);
+  } catch (err) {
+    console.log(err);
+    resetOcrFrame();
+    // let the user try the same image again, but not on every mouse move
+    var history = ocrHistory;
+    setTimeout(() => delete history[img.src], 3000);
+  } finally {
+    makeNormalMouseStyle(img);
+  }
+}
+
+async function runImageOcr(img, lang) {
   //init env, load iframe and image
   // var start = new Date().getTime();
   var base64Url = (
@@ -79,17 +91,14 @@ export async function checkImage(x, y, currentSetting, keyDownList) {
       "bbox_black_useOpencvImg"
     ),
   ]);
-
-  makeNormalMouseStyle(img);
 }
 
 export function removeAllOcrEnv() {
   for (var key in ocrHistory) {
     makeNormalMouseStyle(ocrHistory[key]);
   }
-  removeOcrIFrame();
+  resetOcrFrame();
   removeOcrBlock();
-  iFrames = {};
   ocrHistory = {};
   hideAll({ duration: 0 });
   ocrResultHistory = {};
@@ -125,22 +134,19 @@ async function processOcr(mainUrl, lang, base64Url, img, color, mode = "auto") {
 
 // create ocr==================
 async function initOCRIframe() {
-  await Promise.all([
-    createIframe(opencvFrameName, "/opencvHandler.html"),
-    createIframe(ocrFrameName, "/ocr.html"),
-  ]);
+  await createIframe(ocrFrameName, "/ocr.html");
 }
 async function initOCRLibrary(lang) {
-  requestOcrInit(lang, "auto");
-  requestOcrInit(lang, "bbox");
+  // warm up only, a failure shows up in the ocr request itself
+  requestOcrInit(lang, "auto").catch(() => {});
+  requestOcrInit(lang, "bbox").catch(() => {});
 }
 
 async function createIframe(name, htmlPath) {
-  if (iFrames[name]) {
-    return iFrames[name];
+  if (!iFrames[name]?.frame.isConnected) {
+    iFrames[name] = loadScript(name, htmlPath);
   }
-  iFrames[name] = await loadScript(name, htmlPath);
-  return iFrames[name];
+  await iFrames[name].loaded;
 }
 
 function loadScript(name, htmlPath) {
@@ -157,42 +163,71 @@ function loadScript(name, htmlPath) {
     opacity: 0.0,
   };
 
-  return new Promise(function (resolve, reject) {
-    var iFrame = $("<iframe />", {
+  var frame;
+  var loaded = new Promise(function (resolve) {
+    frame = $("<iframe />", {
       name: name,
       id: name,
       src: util.getUrlExt(htmlPath),
       css: name.includes("Debug") ? debugCSS : iFrameCSS, // use debug css for debug iframe
     })
       .appendTo("body")
-      .on("load", () => {
-        resolve(iFrame);
-      })
+      .on("load", resolve)
       .get(0);
+    setTimeout(resolve, 30000); // never loads when the page removes it
   });
+  return { frame, loaded };
 }
 
 // request ocr  iframe ==========
 async function requestSegmentBox(mainUrl, lang, base64Url, mode) {
-  return await postMessage(
-    { type: "segmentBox", mainUrl, lang, base64Url, mode },
-    iFrames[opencvFrameName]
-  );
+  return await postMessage({ type: "segmentBox", mainUrl, lang, base64Url, mode });
 }
 
 async function requestOcr(mainUrl, lang, bboxList, base64Url, mode) {
-  return await postMessage(
-    { type: "ocr", mainUrl, lang, bboxList, base64Url, mode },
-    iFrames[ocrFrameName]
-  );
+  var res = await postMessage({
+    type: "ocr",
+    mainUrl,
+    lang,
+    bboxList,
+    base64Url,
+    mode,
+  });
+  if (res.type === "ocrLoadFail") {
+    throw new Error("ocr language data could not be loaded");
+  }
+  return res;
 }
 
 async function requestOcrInit(lang, mode) {
-  return await postMessage({ type: "init", lang, mode }, iFrames[ocrFrameName]);
+  return await postMessage({ type: "init", lang, mode });
 }
 
-async function postMessage(data, frame) {
-  return await windowPostMessageProxy.postMessage(frame.contentWindow, data);
+// The request is addressed to the extension origin, so it is dropped if the page
+// swapped the frame, and the answer comes back on a port the page never sees.
+function postMessage(data) {
+  return new Promise((resolve, reject) => {
+    var { port1, port2 } = new MessageChannel();
+    var finish = (settle, value) => {
+      clearTimeout(timer);
+      pendingRequests.delete(cancel);
+      port1.close();
+      settle(value);
+    };
+    var cancel = () => finish(reject, new Error("ocr canceled"));
+    var timer = setTimeout(cancel, requestTimeout);
+    pendingRequests.add(cancel);
+    port1.onmessage = (e) => finish(resolve, e.data);
+    try {
+      iFrames[ocrFrameName].frame.contentWindow.postMessage(
+        data,
+        new URL(util.getUrlExt("/")).origin,
+        [port2]
+      );
+    } catch (err) {
+      cancel();
+    }
+  });
 }
 
 async function getBase64Image(url) {
@@ -216,10 +251,12 @@ async function showTooltipBoxes(img, textBoxList) {
   var filteredTextBoxList = filterDuplicateOcr(img, textBoxList);
 
   for (var textBox of filteredTextBoxList) {
-    var { targetText, sourceLang, targetLang } = await translateWithOCRVendor(
-      textBox["text"]
-    );
-    if (!targetText || targetText.length < 2) {
+    var { targetText, targetLang, isBroken } =
+      (await translateWithOCRVendor(textBox["text"])) || {};
+    if (!translatorHistory[img.src]) {
+      return; // ocr was reset while translating
+    }
+    if (isBroken || !targetText || targetText.length < 2) {
       continue; // Skip if translation is empty or too short
     }
 
@@ -275,6 +312,10 @@ function filterDuplicateOcr(img, textBoxList) {
   // Ensure ocrResultHistory exists for the image
   const bboxThreshold = 15; // Threshold for bounding box similarity (bbox is a common term in OCR)
 
+  if (!ocrResultHistory[img.src]) {
+    return []; // ocr was reset meanwhile
+  }
+
   // Filter out text boxes that are similar to previous history
   const filteredTextBoxList = textBoxList.filter((textBox) => {
     const isSimilar = ocrResultHistory[img.src].some((prevTextBox) => {
@@ -322,11 +363,11 @@ function addTooltipBox(img, textBox, text, targetLang) {
 
   const tooltipContent = $("<span/>", {
     text: text,
+    dir: getRtlDir(targetLang),
     css: {
       wordWrap: "break-word",
       zIndex: 100000, // Ensure tooltip content is in front
       pointerEvents: "auto", // Allow pointer interactions with the tooltip content
-      dir: getRtlDir(targetLang), // Set direction based on target language
     },
   });
   const tooltipTarget = $("<div/>", {
@@ -393,7 +434,7 @@ function addTooltipBox(img, textBox, text, targetLang) {
     tooltipContent.css("opacity", 1); // Restore opacity
   });
 
-  $(window).on("resize", () => {
+  const onResize = () => {
     const { left, top, width, height } = calculateImgSegBoxSize(
       img,
       textBox["bbox"]
@@ -404,6 +445,12 @@ function addTooltipBox(img, textBox, text, targetLang) {
       width: `${width}px`,
       height: `1px`,
     });
+  };
+  $(window).on("resize", onResize);
+  overlayCleanups.push(() => {
+    $(window).off("resize", onResize);
+    instance.destroy();
+    tooltipTarget.remove();
   });
 }
 
@@ -503,11 +550,22 @@ function filterOcrText(text) {
 //  remove ocr ==================
 function removeOcrBlock() {
   $(".ocr_text_div").remove();
+  overlayCleanups.forEach((cleanup) => cleanup());
+  overlayCleanups = [];
+}
+// also stops the workers of a failed load, which tesseract gives no handle to
+function resetOcrFrame() {
+  // switching the window must not kill a region ocr that is still running
+  if (!runningRegionOcr) {
+    removeOcrIFrame();
+  }
 }
 function removeOcrIFrame() {
   for (let key in iFrames) {
-    iFrames[key].remove();
+    iFrames[key].frame.remove();
   }
+  iFrames = {};
+  pendingRequests.forEach((cancel) => cancel());
 }
 
 // set style ==============
@@ -538,15 +596,20 @@ export async function recognizeBase64Region(base64Url, currentSetting) {
   if (!base64Url) return "";
   setting = currentSetting;
   const lang = setting["ocrLang"] || "eng";
-  await initOCRIframe();
-  await initOCRLibrary(lang);
-  const res = await requestOcr(
-    "region-" + Date.now(),
-    lang,
-    [[]],
-    base64Url,
-    "auto"
-  );
+  runningRegionOcr++;
+  let res;
+  try {
+    await initOCRIframe();
+    res = await requestOcr("region-" + Date.now(), lang, [[]], base64Url, "auto");
+    if (res.type === "ocrFail") {
+      throw new Error("ocr failed");
+    }
+    runningRegionOcr--;
+  } catch (err) {
+    runningRegionOcr--;
+    resetOcrFrame();
+    throw err;
+  }
   const lines = [];
   for (const item of res?.ocrData || []) {
     const blocks = item?.data?.blocks || [];

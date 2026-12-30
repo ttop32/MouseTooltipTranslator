@@ -1,6 +1,9 @@
 <template>
   <div class="scroller" :style="speechAllTextStyle">
     <div class="scroller-content" id="scrollerContent">
+      <div v-if="noticeText" :style="speechSourceTextStyle">
+        {{ noticeText }}
+      </div>
       <div
         v-for="translatedData in speechTextList"
         :key="translatedData.sourceText"
@@ -29,6 +32,7 @@ import _ from "lodash";
 import * as speech from "/src/speech";
 import SettingUtil from "/src/util/setting_util.js";
 import { getRtlDir } from "/src/util/lang.js";
+import * as i18n from "/src/util/i18n.js";
 var browser;
 try {
   browser = require("webextension-polyfill");
@@ -49,7 +53,22 @@ export default {
       speechTargetTextStyle: "",
 
       translateTimeDelay: 1400,
+      errorText: "",
+      isSpeechBlocked: false,
+      isUnmounted: false,
+      retryCount: 0,
     };
+  },
+  computed: {
+    noticeText() {
+      return (
+        this.errorText ||
+        (this.speechTextList.length == 0
+          ? i18n.getMessage("Speak_into_the_microphone_to_see_the_translation") ||
+            "Speak into the microphone to see the translation"
+          : "")
+      );
+    },
   },
   async mounted() {
     this.setting = await SettingUtil.loadSetting(() => {
@@ -60,11 +79,26 @@ export default {
     this.loadSpeechEngine();
     this.initSpeechConfig();
     speech.startSpeechRecognition();
+    window.addEventListener("focus", this.retryBlockedSpeech);
+  },
+  beforeUnmount() {
+    this.isUnmounted = true;
+    window.removeEventListener("focus", this.retryBlockedSpeech);
+    speech.stopSpeechRecognition();
   },
 
   methods: {
     loadSpeechEngine() {
-      speech.initSpeechRecognition(this.handleSpeechText, this.handleFinish);
+      var isSupported = speech.initSpeechRecognition(
+        this.handleSpeechText,
+        this.handleFinish,
+        this.handleSpeechError
+      );
+      if (!isSupported) {
+        this.errorText =
+          i18n.getMessage("Speech_recognition_is_not_supported_in_this_browser") ||
+          "Speech recognition is not supported in this browser";
+      }
     },
 
     initSpeechConfig() {
@@ -118,6 +152,7 @@ export default {
     async checkMicrophone() {
       try {
         var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach((track) => track.stop());
       } catch (error) {
         this.handleMicrophoneError(error);
       }
@@ -175,10 +210,50 @@ Check any microphone is correctly connected`);
       );
     },
     handleFinish() {
+      if (this.isSpeechBlocked || this.isUnmounted) {
+        return;
+      }
       // restart if fin
+      setTimeout(
+        () => {
+          if (!this.isUnmounted) {
+            speech.startSpeechRecognition();
+          }
+        },
+        this.retryCount
+          ? Math.min(30000, 1000 * 2 ** this.retryCount)
+          : 0
+      );
+    },
+    handleSpeechError(error) {
+      if (
+        ["not-allowed", "service-not-allowed", "audio-capture"].includes(error)
+      ) {
+        this.isSpeechBlocked = true;
+        this.errorText =
+          i18n.getMessage("Allow_the_microphone_for_this_page_and_come_back") ||
+          "Allow the microphone for this page and come back";
+      } else if (error == "aborted") {
+        this.retryCount++;
+      } else if (error == "network") {
+        this.retryCount++;
+        this.errorText =
+          i18n.getMessage("Speech_recognition_service_is_unreachable") ||
+          "Speech recognition service is unreachable";
+      }
+    },
+    // the permission is granted on another page
+    retryBlockedSpeech() {
+      if (!this.isSpeechBlocked) {
+        return;
+      }
+      this.isSpeechBlocked = false;
+      this.errorText = "";
       speech.startSpeechRecognition();
     },
     async handleSpeechText(text, isFinal) {
+      this.retryCount = 0;
+      this.errorText = "";
       var timestamp = Date.now();
       var currentIndex = this.addNewTextBox();
       this.setSourceText(text, currentIndex, isFinal);
@@ -186,14 +261,21 @@ Check any microphone is correctly connected`);
     },
     async updateSubText(text, index, timestamp, isFinal) {
       var currentSpeechItem = this.speechTextList[index];
-      var currentTimePassed = Date.now() - currentSpeechItem["timestamp"];
-      if (this.translateTimeDelay >= currentTimePassed && !isFinal) {
+      clearTimeout(currentSpeechItem["timerId"]);
+      var remainTime =
+        currentSpeechItem["requestTime"] + this.translateTimeDelay - Date.now();
+      if (remainTime > 0 && !isFinal) {
+        currentSpeechItem["timerId"] = setTimeout(
+          () => this.updateSubText(text, index, Date.now(), false),
+          remainTime
+        );
         return;
       }
+      currentSpeechItem["requestTime"] = Date.now();
 
-      var { targetText } = await this.translate(text);
+      var { targetText } = (await this.translate(text)) || {};
 
-      if (timestamp < currentSpeechItem["timestamp"]) {
+      if (!targetText || timestamp < currentSpeechItem["timestamp"]) {
         return;
       }
 
@@ -203,7 +285,7 @@ Check any microphone is correctly connected`);
 
     addNewTextBox() {
       var mainDir = getRtlDir(this.setting["speechRecognitionLanguage"]);
-      var subDir = getRtlDir(this.setting["translateTarget"]);
+      var subDir = getRtlDir(this.getPanelTargetLang());
       if (
         this.speechTextList.length == 0 ||
         this.speechTextList[this.speechTextList.length - 1].isFinal
@@ -215,6 +297,8 @@ Check any microphone is correctly connected`);
           subDir,
           isFinal: false,
           timestamp: 0,
+          requestTime: 0,
+          timerId: null,
         });
       }
       return this.speechTextList.length - 1;
@@ -224,16 +308,16 @@ Check any microphone is correctly connected`);
       this.speechTextList[index]["isFinal"] = isFinal;
     },
 
+    getPanelTargetLang() {
+      return this.setting["voicePanelTranslateLanguage"] == "default"
+        ? this.setting["translateTarget"]
+        : this.setting["voicePanelTranslateLanguage"];
+    },
     async translate(text) {
-      var targetLang =
-        this.setting["voicePanelTranslateLanguage"] == "default"
-          ? this.setting["translateTarget"]
-          : this.setting["voicePanelTranslateLanguage"];
-
       return await this.requestTranslate(
         text,
         this.setting["translateSource"],
-        targetLang
+        this.getPanelTargetLang()
       );
     },
   },

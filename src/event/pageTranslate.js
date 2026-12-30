@@ -64,6 +64,11 @@ export async function togglePageTranslate(setting) {
   }
 }
 
+export function cleanupPageTranslate() {
+  cancelled = true;
+  revertPage();
+}
+
 function ensureBilingualStyle() {
   if (document.getElementById(BILINGUAL_STYLE_ID)) return;
   const style = document.createElement("style");
@@ -385,7 +390,7 @@ async function runWithWindow(items, windowSize, fn) {
 }
 
 function insertBilingualBlock({ end, text }, translated, targetLang) {
-  if (!end.isConnected || !translated || !translated.trim()) return;
+  if (!isTranslated || !end.isConnected || !translated || !translated.trim()) return;
   // Avoid duplicating if the translated text is identical to original
   if (text.toLowerCase() === translated.trim().toLowerCase()) return;
 
@@ -400,17 +405,21 @@ function insertBilingualBlock({ end, text }, translated, targetLang) {
 }
 
 function replaceText(node, translated) {
-  if (!node.isConnected || translated == null) return;
-  originals.push({ node, text: node.nodeValue });
-  node.nodeValue = translated;
+  if (!isTranslated || !node.isConnected || translated == null) return;
+  const text = node.nodeValue;
+  // engines trim the text, which would glue it to the inline neighbors
+  node.nodeValue =
+    text.match(/^\s*/)[0] + translated.trim() + text.match(/\s*$/)[0];
+  originals.push({ node, text, translated: node.nodeValue });
 }
 
 function revertPage() {
   for (const el of document.querySelectorAll(`.${BILINGUAL_CLASS}`)) {
     el.remove();
   }
-  for (const { node, text } of originals) {
-    if (node.isConnected) node.nodeValue = text;
+  for (const { node, text, translated } of originals) {
+    // keep what the page itself wrote in the meantime
+    if (node.nodeValue === translated) node.nodeValue = text;
   }
   originals = [];
   isTranslated = false;

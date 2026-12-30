@@ -8,15 +8,16 @@ jest.mock("jquery", () => () => ({}));
 jest.mock("webextension-polyfill", () => ({ runtime: { id: null } }), {
   virtual: true,
 });
-jest.mock("/src/translator/translateCaller.js", () => ({
-  translate: async ({ text, targetLang }) =>
+jest.mock("/src/util", () => ({
+  requestTranslate: async (text, sourceLang, targetLang) =>
     global.mockBroken
       ? { targetText: "google is broken", isBroken: true }
-      : { targetText: `${targetLang}:${text}` },
+      : { targetText: `${targetLang}:${text}`, sourceLang: "fr", targetLang },
 }));
 
 const Netflix = require("../src/subtitle/netflix.js").default;
 const Arte = require("../src/subtitle/arte.js").default;
+Arte.createSubtitleEl = (text) => text;
 
 test("netflix keeps the language and video a subtitle was requested for", async () => {
   let handler;

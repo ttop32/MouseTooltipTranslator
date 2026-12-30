@@ -1,9 +1,20 @@
+import { normalizeLangCode } from "/src/util/lang.js";
+
+// The reason is shown on the page, so never include the url or response body.
+function describeError(error) {
+  if (error?.response?.status) return `HTTP ${error.response.status}`;
+  if (error?.name === "TimeoutError") return "timeout";
+  if (/failed to fetch|networkerror/i.test(error?.message)) return "network error";
+  return "";
+}
 
 export default class BaseTranslator {
   static langCodeJson = {};
   static langCodeJsonSwapped = {};
+  static lastError = "";
 
   static async translate(text, sourceLang, targetLang, settings) {
+    var requestedTargetLang = targetLang;
     try {
       sourceLang = this.encodeLangCode(sourceLang);
       targetLang = this.encodeLangCode(targetLang);
@@ -16,16 +27,21 @@ export default class BaseTranslator {
 
       var { targetText, detectedLang, transliteration, dict, imageUrl } =
         await this.wrapResponse(response, text, sourceLang, targetLang);
+      if (!targetText) {
+        throw new Error("empty translation");
+      }
+      this.lastError = "";
       return {
         targetText,
         transliteration,
         dict,
         imageUrl,
-        sourceLang: this.decodeLangCode(detectedLang),
-        targetLang: this.decodeLangCode(targetLang),
+        sourceLang: normalizeLangCode(this.decodeLangCode(detectedLang)),
+        targetLang: requestedTargetLang,
       };
     } catch (error) {
       console.log(error);
+      this.lastError = describeError(error);
       return;
     }
   }
@@ -41,7 +57,12 @@ export default class BaseTranslator {
       : lang;
   }
   static invertJson(jsonData){
-    return Object.fromEntries(Object.entries(jsonData).map(([key, value]) => [value, key]));
+    // several codes can share one engine code (fr, fr-FR -> fr): the first one wins
+    return Object.fromEntries(
+      Object.entries(jsonData)
+        .reverse()
+        .map(([key, value]) => [value, key])
+    );
   }
   static isEmpty(obj) {
     for (var key in obj) {

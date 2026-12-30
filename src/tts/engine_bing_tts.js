@@ -5,10 +5,11 @@ import EngineTTS from "./engine_base.js";
 import * as util from "/src/util";
 
 let bingTtsUrl = "https://www.bing.com/tfettts";
+let bingChinaTtsUrl = "https://cn.bing.com/tfettts";
 
 export default class BingTTS extends EngineTTS {
   static async playTTSEngine(text, voice, lang, rate, volume, timestamp) {
-    var ttsBlob = await this.requestBingTtsBlob(text, voice, rate, volume);
+    var ttsBlob = await this.requestBingTtsBlob(text, voice, rate);
     var base64Url = await util.getBase64Url(ttsBlob);
     await this.playAudioOffscreen(base64Url, 1, volume, timestamp);
   }
@@ -16,8 +17,7 @@ export default class BingTTS extends EngineTTS {
   static async requestBingTtsBlob(
     text,
     voice = "en-US-AriaNeural",
-    rate,
-    volume
+    rate
   ) {
     const { token, key, IG, IID } = await bing.getBingAccessToken();
     // `<prosody pitch='+${pitch}Hz' rate ='+${rate}%' volume='+${volume}%'></prosody>`
@@ -26,12 +26,13 @@ export default class BingTTS extends EngineTTS {
     voiceSplit = voiceSplit.slice(0, -1);
     var locale = voiceSplit.join("-");
     var rate100 = rate * 100 - 100;
-    var volume=volume*100;
-    console.log(volume);
-    
+    var ssmlText = text
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
 
     return await ky
-      .post(bingTtsUrl, {
+      .post(bing.useChina ? bingChinaTtsUrl : bingTtsUrl, {
         searchParams: {
           IG,
           IID:
@@ -39,7 +40,7 @@ export default class BingTTS extends EngineTTS {
           isVertical: "1",
         },
         body: new URLSearchParams({
-          ssml: `<speak version='1.0' xml:lang='${locale}'><voice name='${voice}'><prosody rate='${rate100}%' volume='${volume}%'>${text}</prosody></voice></speak>`,
+          ssml: `<speak version='1.0' xml:lang='${locale}'><voice name='${voice}'><prosody rate='${rate100}%' volume='100%'>${ssmlText}</prosody></voice></speak>`,
           token,
           key,
         }),

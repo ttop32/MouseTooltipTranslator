@@ -1,12 +1,14 @@
 import $ from "jquery";
 import BaseVideo from "./baseVideo";
-import { translate } from "/src/translator/translateCaller.js";
+import * as util from "/src/util";
+import { isLangExcluded, isRedundantTranslation } from "/src/util/lang.js";
 
 export default class DOMSubtitleVideo extends BaseVideo {
   static nativeSubtitleSelector = "";
   static errorLabel = "Subtitle Translator";
   static useManualIntercept = true;
   static overlay = null;
+  static nativeHideStyle = null;
   static lastText = "";
   static cache = new Map();
   static video = null;
@@ -14,6 +16,27 @@ export default class DOMSubtitleVideo extends BaseVideo {
   static captionObserver = null;
 
   static async initInjectScript() {}
+
+  static async handleVideo(setting) {
+    await super.handleVideo(setting);
+    if (this.overlay) this.initVariable(setting);
+    this.applyDetectSubtitle();
+  }
+
+  static isSubtitleOff() {
+    return this.setting["detectSubtitle"] == "null";
+  }
+
+  // give the site its own subtitle back while the feature is off
+  static applyDetectSubtitle() {
+    if (!this.overlay) return;
+    this.lastText = "";
+    this.overlay.replaceChildren();
+    if (this.nativeHideStyle) {
+      this.nativeHideStyle.disabled = this.isSubtitleOff();
+    }
+    this.updateCaption();
+  }
 
   static getSubtitleOverlayParent() {
     return document.querySelector("video")?.parentElement;
@@ -67,6 +90,7 @@ export default class DOMSubtitleVideo extends BaseVideo {
   }
 
   static updateCaption() {
+    if (this.isSubtitleOff()) return;
     const container = $(this.captionContainerSelector).get(0);
     const text = (container?.innerText || container?.textContent || "").trim();
     if (text === this.lastText) return;
@@ -95,6 +119,8 @@ export default class DOMSubtitleVideo extends BaseVideo {
       styleEl.textContent =
         `${this.nativeSubtitleSelector}{opacity:0!important;pointer-events:none!important;}`;
       document.head.appendChild(styleEl);
+      styleEl.disabled = this.isSubtitleOff();
+      this.nativeHideStyle = styleEl;
     }
 
     overlay.addEventListener("mouseenter", () => this.pause());
@@ -120,11 +146,11 @@ export default class DOMSubtitleVideo extends BaseVideo {
     const isDual = mode === "dualsub";
     const cached = this.cache.get(this.getCacheKey(text));
     if (cached) {
-      this.applyTranslation(el, text, cached, isDual);
+      this.applyTranslation(el, text, cached.text, isDual && !cached.isSourceOnly);
       return;
     }
 
-    el.replaceChildren();
+    el.replaceChildren(...(isDual ? [this.createSubtitleEl(text)] : []));
     this.fetchAndApply(el, text, isDual);
   }
 
@@ -137,18 +163,31 @@ export default class DOMSubtitleVideo extends BaseVideo {
     const targetLang = this.setting["translateTarget"];
     const cacheKey = this.getCacheKey(text);
     try {
-      const result = await translate(
-        { text, sourceLang, targetLang, reverseLang: this.setting["translateReverseTarget"] },
-        this.setting
+      const result = await util.requestTranslate(
+        text,
+        sourceLang,
+        targetLang,
+        this.setting["translateReverseTarget"]
       );
-      if (this.lastText !== text) return;
-      if (result?.isBroken) {
-        this.applyTranslation(el, text, text, false);
+      if (!result?.targetText || result.isBroken) {
+        if (this.lastText === text) {
+          this.applyTranslation(el, text, text, false);
+        }
         return;
       }
-      const translated = result?.targetText || text;
-      this.cache.set(cacheKey, translated);
-      this.applyTranslation(el, text, translated, isDual);
+      const isSourceOnly =
+        isRedundantTranslation(
+          text,
+          result.targetText,
+          result.sourceLang,
+          result.targetLang
+        ) ||
+        (isDual &&
+          isLangExcluded(this.setting["langExcludeList"], result.sourceLang));
+      const translated = isSourceOnly ? text : result.targetText;
+      this.cache.set(cacheKey, { text: translated, isSourceOnly });
+      if (this.lastText !== text) return;
+      this.applyTranslation(el, text, translated, isDual && !isSourceOnly);
     } catch (error) {
       if (this.lastText === text) {
         this.applyTranslation(el, text, text, false);

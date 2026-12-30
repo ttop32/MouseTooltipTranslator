@@ -10,13 +10,17 @@ var fallbackEngineActList = [
   "papago",
   "deepl",
   "yandex",
+  "googleGTX",
+  "googleV2",
+  "googleWeb",
+  "googleWebImage",
 ];
-var fallbackEngineCrashTimeInit = { google: 1, bing: 2, baidu: 3 };
-var fallbackEngineCrashTime = { ...fallbackEngineCrashTimeInit };
+var fallbackEngineCrashTime = {};
 var fallbackEngineCrashCount = {};
 var fallbackWaitTime = 1000 * 60 * 60; // 1 hour
 var fallbackEngineSwapList = ["google", "bing", "baidu"];
-var fallbackMaxRetry = fallbackEngineSwapList.length;
+// these only know words, so failing on a sentence says nothing about the next text
+var dictionaryEngines = ["googleWeb", "googleWebImage"];
 
 // A failure is usually about ONE language pair, not the whole engine: deepl
 // rejects pt-BR/pt-PT (it only knows PT) and yandex rejects pt-PT, while both
@@ -41,6 +45,9 @@ export async function translate(
 ) {
   setting = currentSetting || setting;
   var engine = engine || setting["translatorVendor"];
+  if (!text?.trim()) {
+    return { targetText: "", transliteration: "", sourceLang, targetLang };
+  }
   var response = await translateWithFallbackEngine(
     text,
     sourceLang,
@@ -97,16 +104,18 @@ async function translateSameLangInReverse({
       response?.sourceLang,
       targetLang
     ) &&
+    reverseLang &&
     reverseLang != "null" &&
     !isSameLanguage(reverseLang, targetLang) &&
     reverseLang != targetLang
   ) {
-    response = await translateWithFallbackEngine(
+    const reversed = await translateWithFallbackEngine(
       text,
       response.sourceLang,
       reverseLang,
       engine
     );
+    response = reversed || response;
   }
   return response;
 }
@@ -118,9 +127,10 @@ function wrappingFailTranslateResult(
   targetLang,
   text = ""
 ) {
+  const reason = translator[engine]?.lastError;
   return (
     response || {
-      targetText: `${engine} is broken`,
+      targetText: `${engine} is broken${reason ? ` (${reason})` : ""}`,
       transliteration: "",
       sourceLang,
       targetLang,
@@ -134,80 +144,85 @@ async function translateWithFallbackEngine(
   text,
   sourceLang,
   targetLang,
-  engine,
-  retry = 0
+  engine
 ) {
-  // Reset crash times if all engines are in cooldown
-  if (retry === 0 && Object.values(fallbackEngineCrashTime).every(time => Date.now() < time)) {
-    fallbackEngineCrashTime = { ...fallbackEngineCrashTimeInit };
-    fallbackEngineCrashCount = {};
-    fallbackPairCrashTime = {};
-    fallbackPairCrashCount = {};
-    fallbackEngineFailedPairs = {};
-  }
-  if (retry > fallbackMaxRetry) return null;
-
-  fallbackEngineCrashCount[engine] ??= 0;
-  fallbackEngineCrashTime[engine] ??= 0;
-
   const isFallbackEnabled =
     setting["fallbackTranslatorEngine"] === "true" &&
     fallbackEngineActList.includes(engine);
+  if (!isFallbackEnabled) {
+    return await requestEngine(text, sourceLang, targetLang, engine);
+  }
 
-  const swapEngine = Object.keys(fallbackEngineCrashTime)
-    .filter((e) => fallbackEngineSwapList.includes(e) && e !== engine)
-    .sort((a, b) => fallbackEngineCrashTime[a] - fallbackEngineCrashTime[b])[0];
+  const engines = [
+    engine,
+    ...fallbackEngineSwapList.filter((swapEngine) => swapEngine !== engine),
+  ];
+  const pairKeyOf = (e) => getPairKey(e, sourceLang, targetLang);
+  let candidates = engines.filter(
+    (e) =>
+      !(fallbackEngineCrashTime[e] > Date.now()) &&
+      !(fallbackPairCrashTime[pairKeyOf(e)] > Date.now())
+  );
+  // everything benched at once is an outage on our side (offline, wake from
+  // sleep), so forget it and ask again instead of staying broken for hours
+  if (candidates.length === 0) {
+    engines.forEach((e) => clearFailure(e, pairKeyOf(e)));
+    candidates = engines;
+  }
 
-  const pairKey = getPairKey(engine, sourceLang, targetLang);
-  fallbackPairCrashCount[pairKey] ??= 0;
-  fallbackPairCrashTime[pairKey] ??= 0;
-
-  const isCoolingDown =
-    fallbackEngineCrashTime[engine] > Date.now() ||
-    fallbackPairCrashTime[pairKey] > Date.now();
-
-  let translateResult =
-    !isCoolingDown || !isFallbackEnabled
-      ? await getTranslateCached(text, sourceLang, targetLang, engine)
-      : null;
-
-  if (isFallbackEnabled && !translateResult) {
-    // bench this language pair first
-    fallbackPairCrashCount[pairKey]++;
-    fallbackPairCrashTime[pairKey] =
-      Date.now() + fallbackWaitTime * fallbackPairCrashCount[pairKey];
-
-    // bench the engine only when it fails on more than one language pair
-    fallbackEngineFailedPairs[engine] ??= new Set();
-    fallbackEngineFailedPairs[engine].add(pairKey);
-    if (fallbackEngineFailedPairs[engine].size > 1) {
-      fallbackEngineCrashCount[engine]++;
-      fallbackEngineCrashTime[engine] =
-        Date.now() + fallbackWaitTime * fallbackEngineCrashCount[engine];
-    }
-
-    translateResult = await translateWithFallbackEngine(
+  for (const candidate of candidates) {
+    const translateResult = await requestEngine(
       text,
       sourceLang,
       targetLang,
-      swapEngine,
-      retry + 1
+      candidate
     );
-  } else if (translateResult) {
-    // a working answer clears whatever we remembered about this engine
-    fallbackPairCrashCount[pairKey] = 0;
-    fallbackPairCrashTime[pairKey] = 0;
-    fallbackEngineCrashCount[engine] = 0;
-    // keep the seed values, they order the swap preference (google, bing, baidu)
-    fallbackEngineCrashTime[engine] = fallbackEngineCrashTimeInit[engine] ?? 0;
-    fallbackEngineFailedPairs[engine]?.delete(pairKey);
+    if (translateResult) {
+      clearFailure(candidate, pairKeyOf(candidate));
+      return translateResult;
+    }
+    if (!dictionaryEngines.includes(candidate)) {
+      recordFailure(candidate, pairKeyOf(candidate));
+    }
   }
+  return null;
+}
 
-  return translateResult;
+function recordFailure(engine, pairKey) {
+  // bench this language pair first
+  fallbackPairCrashCount[pairKey] = (fallbackPairCrashCount[pairKey] ?? 0) + 1;
+  fallbackPairCrashTime[pairKey] =
+    Date.now() + fallbackWaitTime * fallbackPairCrashCount[pairKey];
+
+  // bench the engine only when it fails on more than one language pair
+  fallbackEngineFailedPairs[engine] ??= new Set();
+  fallbackEngineFailedPairs[engine].add(pairKey);
+  if (fallbackEngineFailedPairs[engine].size > 1) {
+    fallbackEngineCrashCount[engine] = (fallbackEngineCrashCount[engine] ?? 0) + 1;
+    fallbackEngineCrashTime[engine] =
+      Date.now() + fallbackWaitTime * fallbackEngineCrashCount[engine];
+  }
+}
+
+function clearFailure(engine, pairKey) {
+  fallbackPairCrashCount[pairKey] = 0;
+  fallbackPairCrashTime[pairKey] = 0;
+  fallbackEngineCrashCount[engine] = 0;
+  fallbackEngineCrashTime[engine] = 0;
+  fallbackEngineFailedPairs[engine]?.delete(pairKey);
+}
+
+async function requestEngine(text, sourceLang, targetLang, engine) {
+  // the llm answer depends on which model was asked, so it is part of the cache key
+  const variant =
+    engine === "localLlm"
+      ? [setting["llmApiEndpoint"], setting["llmModel"]]
+      : undefined;
+  return await getTranslateCached(text, sourceLang, targetLang, engine, variant);
 }
 
 const getTranslateCached = util.cacheFn(getTranslate);
 
 async function getTranslate(text, sourceLang, targetLang, engine) {
-  return await translator[engine].translate(text, sourceLang, targetLang, setting);
+  return await translator[engine]?.translate(text, sourceLang, targetLang, setting);
 }

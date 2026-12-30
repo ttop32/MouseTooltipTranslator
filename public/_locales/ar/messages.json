@@ -398,6 +398,78 @@
 	"Support_this_extension": {
 		"message": "Support this extension"
 	},
+	"Page_Translate_Mode": {
+		"message": "Page Translate Mode"
+	},
+	"Pin_Tooltip_With_Actions": {
+		"message": "Pin Tooltip With Actions"
+	},
+	"UI_Font_Family": {
+		"message": "UI Font Family"
+	},
+	"Classic_Tabs": {
+		"message": "Classic Tabs"
+	},
+	"Vertical_Sidebar": {
+		"message": "Vertical Sidebar"
+	},
+	"Wrap_Pills": {
+		"message": "Multi-Row Pills"
+	},
+	"UI_Navigation_Layout": {
+		"message": "UI Navigation Layout"
+	},
+	"Bilingual": {
+		"message": "Bilingual"
+	},
+	"Replace": {
+		"message": "Replace"
+	},
+	"Region_OCR_When": {
+		"message": "Region OCR When"
+	},
+	"Side_Panel": {
+		"message": "Side Panel"
+	},
+	"Use_Neural_TTS": {
+		"message": "Use Neural TTS"
+	},
+	"Neural_TTS_Endpoint": {
+		"message": "Neural TTS Endpoint"
+	},
+	"Neural_TTS_Api_Key": {
+		"message": "Neural TTS Api Key"
+	},
+	"Neural_TTS_Model": {
+		"message": "Neural TTS Model"
+	},
+	"Neural_TTS_Voice": {
+		"message": "Neural TTS Voice"
+	},
+	"Speak_into_the_microphone_to_see_the_translation": {
+		"message": "Speak into the microphone to see the translation"
+	},
+	"Speech_recognition_is_not_supported_in_this_browser": {
+		"message": "Speech recognition is not supported in this browser"
+	},
+	"Allow_the_microphone_for_this_page_and_come_back": {
+		"message": "Allow the microphone for this page and come back"
+	},
+	"Speech_recognition_service_is_unreachable": {
+		"message": "Speech recognition service is unreachable"
+	},
+	"Import_Failed": {
+		"message": "This file is not a valid settings backup."
+	},
+	"Current_Site_Unavailable_Title": {
+		"message": "Not a website"
+	},
+	"Current_Site_Unavailable": {
+		"message": "Open this menu from the toolbar icon while viewing the website."
+	},
+	"LLM_Ollama_Origins_Hint": {
+		"message": "Ollama blocks browser extensions by default. Start it with OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*"
+	},
 	"Feed_a_coffee_to_the_extension_devs": {
 		"message": "Feed a coffee to the extension devs"
 	},
@@ -712,53 +784,5 @@
 	},
 	"appDesc": {
 		"message": "ترجمة نص تحت مؤشر الفأرة باستخدام محركات ترجمة مختلفة من ضمنها Googleو Bingو Yandexو DeepLو Naver Papago"
-	},
-	"Page_Translate_Mode": {
-		"message": "Page Translate Mode"
-	},
-	"Bilingual": {
-		"message": "Bilingual"
-	},
-	"Replace": {
-		"message": "Replace"
-	},
-	"Region_OCR_When": {
-		"message": "Region OCR When"
-	},
-	"Side_Panel": {
-		"message": "Side Panel"
-	},
-	"Use_Neural_TTS": {
-		"message": "Use Neural TTS"
-	},
-	"Neural_TTS_Endpoint": {
-		"message": "Neural TTS Endpoint"
-	},
-	"Neural_TTS_Api_Key": {
-		"message": "Neural TTS Api Key"
-	},
-	"Neural_TTS_Model": {
-		"message": "Neural TTS Model"
-	},
-	"Neural_TTS_Voice": {
-		"message": "Neural TTS Voice"
-	},
-	"Pin_Tooltip_With_Actions": {
-		"message": "Pin Tooltip With Actions"
-	},
-	"UI_Font_Family": {
-		"message": "UI Font Family"
-	},
-	"UI_Navigation_Layout": {
-		"message": "UI Navigation Layout"
-	},
-	"Wrap_Pills": {
-		"message": "Multi-Row Pills"
-	},
-	"Vertical_Sidebar": {
-		"message": "Vertical Sidebar"
-	},
-	"Classic_Tabs": {
-		"message": "Classic Tabs"
 	}
 }

@@ -50,7 +50,6 @@ describe("youtube caption language", () => {
     meta = {};
     Youtube.setting = { detectSubtitle: "dualsub", translateTarget: "ko" };
     jest.spyOn(Youtube, "interceptCaption").mockResolvedValue();
-    jest.spyOn(Youtube, "killInterceptDebounce").mockReturnValue();
     jest.spyOn(Youtube, "waitRandom").mockResolvedValue();
     jest
       .spyOn(Youtube, "getYoutubeMetaDataCached")
@@ -109,6 +108,14 @@ describe("youtube caption language", () => {
     expect(await guess("en")).toBe("en-US");
     expect(await guess("ko")).toBe("ko");
     expect(await guess("none")).toBe("en");
+  });
+
+  test("a dubbed video keeps its original language", async () => {
+    meta.dub = tracks("asr:nl-NL", "asr:de-DE", "en", "asr:en", "asr:ko");
+    const list = meta.dub.captions.playerCaptionsTracklistRenderer;
+    list.audioTracks = [{ captionTrackIndices: [2, 3, 0, 1, 4] }];
+    list.defaultAudioTrackIndex = 0;
+    expect((await Youtube.guessVideoLang(url("dub"))).lang).toBe("en");
   });
 
   test("a translated track counts as its translated language", () => {

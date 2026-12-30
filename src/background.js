@@ -12,116 +12,170 @@ import SettingUtil from "/src/util/setting_util.js";
 import _util from "/src/util/lodash_util.js";
 
 var setting;
+var settingReady = null;
+const SETTING_WAIT_LIMIT = 10000;
 var recentTranslated = "";
 var recentSource = "";
 const DEFAULT_WORD_GROUP_ID = 1; // default saved-word group
+const RECENT_KEY = "recentTranslation";
+const SELECT_EXTEND_TIME = 10000; // ms; a longer re-selection within this replaces the previous one
+const MAX_HISTORY = 10000;
 var introSiteUrl =
   "https://github.com/ttop32/MouseTooltipTranslator/blob/main/doc/intro.md#how-to-use";
 var recentRecord = {};
+var ttsTabId = null; // tab that asked for the current read aloud
 
-(async function backgroundInit() {
-  try {
-    injectContentScriptForAllTab(); // check extension updated, then re inject content script
-    addInstallUrl(introSiteUrl); // check first start and redirect to how to use url
-    addUpdateUrl(); // on each update, open a "what's new" tab (changelog + donation)
-    // addUninstallUrl(util.getReviewUrl());  //listen extension uninstall and
+// MV3: every listener has to be registered synchronously, handlers waitSetting()
+(function backgroundInit() {
+  injectContentScriptForAllTab(); // check extension updated, then re inject content script
+  addInstallUrl(introSiteUrl); // check first start and redirect to how to use url
+  addUpdateUrl(); // on each update, open a "what's new" tab (changelog + donation)
+  // addUninstallUrl(util.getReviewUrl());  //listen extension uninstall and
 
-    await getSetting(); //  load setting
-    addCopyRequestListener(); // listen copy / save context menus and shortcut key
-    addTabSwitchEventListener(); // listen tab switch for kill tts
-    addPdfFileTabListener(); //listen drag and drop pdf
-    addFirefoxPdfRedirectListener(); //firefox: redirect web pdf to our viewer
-    addSearchBarListener(); // listen url search bar for translate omnibox
-    addMessageListener(); // listen message from content script for handle translate & tts
-  } catch (error) {
-    console.log(error);
-  }
+  addMessageListener(); // listen message from content script for handle translate & tts
+  addCopyRequestListener(); // listen copy / save context menus and shortcut key
+  addTabSwitchEventListener(); // listen tab switch for kill tts
+  addPdfFileTabListener(); //listen drag and drop pdf
+  addFirefoxPdfRedirectListener(); //firefox: redirect web pdf to our viewer
+  addSearchBarListener(); // listen url search bar for translate omnibox
+  loadInitialData().catch((error) => console.log(error));
 })();
 
+function loadInitialData() {
+  settingReady ??= Promise.all([getSetting(), restoreRecent()]).catch(
+    (error) => {
+      settingReady = null; // let the next request try again
+      throw error;
+    }
+  );
+  return settingReady;
+}
+
+async function waitSetting() {
+  if (setting) {
+    return settingReady;
+  }
+  var timer;
+  var timeout = new Promise((resolve, reject) => {
+    timer = setTimeout(
+      () => reject(new Error("setting load timeout")),
+      SETTING_WAIT_LIMIT
+    );
+  });
+  await Promise.race([loadInitialData(), timeout]).finally(() =>
+    clearTimeout(timer)
+  );
+}
+
 //listen message from contents js and popup js =========================================================================================================
+const messageHandlers = {
+  async translate({ data }) {
+    await waitSetting();
+    return await translate(data, setting);
+  },
+  async tts({ data }, sender) {
+    await waitSetting();
+    ttsTabId = sender?.tab?.id ?? null;
+    await TTS.playTtsQueue({ ...data, setting });
+  },
+  async stopTTS({ data }) {
+    TTS.stopTTS(data?.timestamp, data?.force);
+  },
+  async pauseResumeTTS() {
+    await TTS.pauseResume();
+  },
+  async recordTooltipText({ data }) {
+    await waitSetting();
+    recordHistory(data);
+    await updateContextMenus(data);
+  },
+  // in-page save key / Ctrl+Shift+1..5 -> force record into target group
+  async saveTranslation({ data }) {
+    await waitSetting();
+    insertHistory("shortcutkey", data?.groupId);
+  },
+  async requestBase64({ url }) {
+    return { base64Url: await util.getBase64(url) };
+  },
+  async createOffscreen() {
+    await util.createOffscreen();
+  },
+  async killAutoReaderTabs(request, sender) {
+    await util.sendMessageToAllContentScripts(
+      request,
+      sender.tab?.id,
+      request?.data?.includeCaller
+    );
+  },
+  async resetSetting() {
+    await waitSetting();
+    await setting.reset();
+    return { success: true };
+  },
+  async importSetting({ data }) {
+    await waitSetting();
+    return { success: await SettingUtil.importSetting(setting, data) };
+  },
+  async exportSetting() {
+    await waitSetting();
+    return { settingData: SettingUtil.exportSetting(setting) };
+  },
+  async captureVisibleTab(request, sender) {
+    try {
+      const windowId = sender?.tab?.windowId;
+      const dataUrl = await browser.tabs.captureVisibleTab(windowId, {
+        format: "png",
+      });
+      return { dataUrl };
+    } catch (err) {
+      console.log("captureVisibleTab error:", err);
+      return { dataUrl: "" };
+    }
+  },
+  async startRegionOcr(request, sender) {
+    await browser.tabs.sendMessage(sender.tab.id, request, { frameId: 0 });
+  },
+  async openSidePanel(request, sender) {
+    try {
+      const tabs = await browser.tabs.query({
+        active: true,
+        currentWindow: true,
+      });
+      const winId = sender?.tab?.windowId || tabs?.[0]?.windowId;
+      if (globalThis.chrome?.sidePanel?.open && winId != null) {
+        await globalThis.chrome.sidePanel.open({ windowId: winId });
+        return { ok: true };
+      }
+    } catch (err) {
+      console.log("openSidePanel error:", err);
+    }
+    return { ok: false };
+  },
+  async getTabUrl(request, sender) {
+    return sender.tab?.url || "";
+  },
+  async broadcastTab({ data }, sender) {
+    if (sender.tab?.id != null) {
+      browser.tabs.sendMessage(sender.tab.id, data).catch(() => {});
+    }
+  },
+};
+
 function addMessageListener() {
   browser.runtime.onMessage.addListener(function (
     request,
     sender,
     sendResponse
   ) {
-    (async () => {
-      if (request.type === "translate") {
-        var translatedResult = await translate(request.data, setting);
-        sendResponse(translatedResult);
-      } else if (request.type === "tts") {
-        request.data.setting = setting;
-        await TTS.playTtsQueue(request.data);
-        sendResponse({});
-      } else if (request.type === "stopTTS") {
-        TTS.stopTTS(request?.data?.timestamp, request?.data?.force);
-        sendResponse({});
-      } else if (request.type === "pauseResumeTTS") {
-        await TTS.pauseResume();
-        sendResponse({});
-      } else if (request.type === "recordTooltipText") {
-        recordHistory(request.data);
-        updateContextMenus(request.data);
-        sendResponse({});
-      } else if (request.type === "saveTranslation") {
-        // in-page save key / Ctrl+Shift+1..5 -> force record into target group
-        insertHistory("shortcutkey", request?.data?.groupId);
-        sendResponse({});
-      } else if (request.type === "requestBase64") {
-        var base64Url = await util.getBase64(request.url);
-        sendResponse({ base64Url });
-      } else if (request.type === "createOffscreen") {
-        await util.createOffscreen();
-        sendResponse({});
-      } else if (request.type === "killAutoReaderTabs") {
-        await util.sendMessageToAllContentScripts(
-          request,
-          sender.tab.id,
-          request?.data?.includeCaller
-        );
-        sendResponse({});
-      } else if (request.type === "resetSetting") {
-        setting = await SettingUtil.resetSetting();
-        sendResponse({ success: true });
-      } else if (request.type === "importSetting") {
-        setting = await SettingUtil.importSetting(request.data);
-        sendResponse({ success: true });
-      } else if (request.type === "exportSetting") {
-        const settingData = await SettingUtil.exportSetting();
-        sendResponse({ settingData });
-      } else if (request.type === "captureVisibleTab") {
-        try {
-          const windowId = sender?.tab?.windowId;
-          const dataUrl = await browser.tabs.captureVisibleTab(windowId, {
-            format: "png",
-          });
-          sendResponse({ dataUrl });
-        } catch (err) {
-          console.log("captureVisibleTab error:", err);
-          sendResponse({ dataUrl: "" });
-        }
-      } else if (request.type === "startRegionOcr") {
-        await browser.tabs.sendMessage(sender.tab.id, request, { frameId: 0 });
-        sendResponse({});
-      } else if (request.type === "openSidePanel") {
-        try {
-          const tabs = await browser.tabs.query({
-            active: true,
-            currentWindow: true,
-          });
-          const winId = sender?.tab?.windowId || tabs?.[0]?.windowId;
-          if (globalThis.chrome?.sidePanel?.open && winId != null) {
-            await globalThis.chrome.sidePanel.open({ windowId: winId });
-            sendResponse({ ok: true });
-          } else {
-            sendResponse({ ok: false });
-          }
-        } catch (err) {
-          console.log("openSidePanel error:", err);
-          sendResponse({ ok: false });
-        }
-      }
-    })();
+    if (!Object.hasOwn(messageHandlers, request?.type)) {
+      return false;
+    }
+    messageHandlers[request.type](request, sender)
+      .then((response) => sendResponse(response ?? {}))
+      .catch((error) => {
+        console.log(error);
+        sendResponse(request.type === "translate" ? undefined : {});
+      });
     return true;
   });
 }
@@ -138,6 +192,28 @@ function onSettingChanged(changes) {
   // group menus added/removed) instead of waiting for the next tooltip.
   if (changes["saveContextMenu"]) {
     updateContextMenus({ targetText: recentTranslated });
+  }
+}
+
+// outlives the worker (stopped after ~30s idle); Firefox MV2 may lack storage.session
+async function restoreRecent() {
+  try {
+    var recent = (await browser.storage.session?.get(RECENT_KEY))?.[RECENT_KEY];
+    if (recent) {
+      ({ recentRecord, recentTranslated, recentSource } = recent);
+    }
+  } catch (error) {
+    console.log(error);
+  }
+}
+
+async function saveRecent() {
+  try {
+    await browser.storage.session?.set({
+      [RECENT_KEY]: { recentRecord, recentTranslated, recentSource },
+    });
+  } catch (error) {
+    console.log(error);
   }
 }
 
@@ -185,31 +261,41 @@ function insertHistory(actionType, groupId) {
     }
   }
 
-  var base = isExplicit
-    ? TextUtil.concatJson(recentRecord, { actionType })
-    : recentRecord;
-  var newRecord = TextUtil.concatJson(base, { groupId: targetGroupId });
-  var prevRecord = setting["historyList"][0];
-
-  //skip if same prev
-  if (_util.getRecordID(newRecord) == _util.getRecordID(prevRecord)) {
+  var newRecord = { ...recentRecord, groupId: targetGroupId };
+  if (isExplicit) {
+    newRecord.actionType = actionType;
+  }
+  if (!newRecord.sourceText) {
     return;
   }
-  //skip duplicate select
+  var historyList = setting["historyList"] || [];
+  var prevRecord = historyList[0];
+
+  //skip if same prev
   if (
-    newRecord.actionType == "select" &&
-    newRecord.sourceText.includes(setting["historyList"]?.[0]?.sourceText)
+    _util.getRecordID(newRecord) == _util.getRecordID(prevRecord) &&
+    newRecord.groupId === prevRecord.groupId
   ) {
-    setting["historyList"].shift();
+    return;
+  }
+  // while a selection is being extended keep only the final one
+  if (isExtendedSelection(newRecord, prevRecord)) {
+    historyList = historyList.slice(1);
   }
 
-  // save
-  setting["historyList"].unshift(newRecord);
-  //remove when too many list
-  if (setting["historyList"].length > 10000) {
-    setting["historyList"].pop();
-  }
+  // save, remove when too many list
+  setting["historyList"] = [newRecord, ...historyList].slice(0, MAX_HISTORY);
   setting.save();
+}
+
+function isExtendedSelection(newRecord, prevRecord) {
+  return (
+    newRecord.actionType == "select" &&
+    prevRecord?.actionType == "select" &&
+    prevRecord.groupId === newRecord.groupId &&
+    new Date(newRecord.date) - new Date(prevRecord.date) < SELECT_EXTEND_TIME &&
+    newRecord.sourceText.includes(prevRecord.sourceText)
+  );
 }
 
 // ================= Copy / Save context menus
@@ -218,25 +304,27 @@ function addCopyRequestListener() {
   util.addCommandListener("copy-translated-text", requestCopyForTargetText); //command shortcut key handler for copy translated
   util.addCommandListener("copy-source-text", requestCopyForSourceText); //command shortcut key handler for copy source (#204, hotkey only)
   // single onClicked handler: "copy" + dynamic "save-group-<id>" menus
-  browser.contextMenus.onClicked.addListener((info) => {
+  browser.contextMenus.onClicked.addListener(async (info) => {
     if (info.menuItemId === "copy") {
       requestCopyForTargetText();
     } else if (String(info.menuItemId).startsWith("save-group-")) {
       var gid = parseInt(String(info.menuItemId).replace("save-group-", ""), 10);
+      await waitSetting();
       insertHistory("shortcutkey", gid);
     }
   });
 }
 
 async function updateContextMenus({ targetText, sourceText }) {
-  recentTranslated = targetText;
+  recentTranslated = targetText || "";
   recentSource = sourceText ?? recentSource;
+  await saveRecent();
   await browser.contextMenus.removeAll();
   // "Copy" is the long-standing default and is always available. The Saved
   // Words page toggle only governs the per-group "Save to <group>" menus.
   browser.contextMenus.create({
     id: "copy",
-    title: "Copy : " + TextUtil.truncate(targetText, 20),
+    title: "Copy : " + TextUtil.truncate(recentTranslated, 20),
     contexts: ["all"],
     visible: true,
   });
@@ -258,15 +346,17 @@ async function removeContext(id) {
     await browser.contextMenus.remove(id);
   } catch (error) {}
 }
-async function removeContextAll(id) {
+async function removeContextAll() {
   await browser.contextMenus.removeAll();
 }
 
-function requestCopyForTargetText() {
+async function requestCopyForTargetText() {
+  await waitSetting();
   requestCopyOnTab(recentTranslated);
 }
 
-function requestCopyForSourceText() {
+async function requestCopyForSourceText() {
+  await waitSetting();
   requestCopyOnTab(recentSource);
 }
 
@@ -302,7 +392,7 @@ async function injectContentScriptForAllTab() {
           if (cs.css) {
             browser.scripting
               .insertCSS({
-                target: { tabId: tab.id },
+                target: { tabId: tab.id, allFrames: true },
                 files: cs.css,
               })
               .catch((error) => console.log(error));
@@ -310,7 +400,7 @@ async function injectContentScriptForAllTab() {
           if (cs.js) {
             browser.scripting
               .executeScript({
-                target: { tabId: tab.id },
+                target: { tabId: tab.id, allFrames: true },
                 files: cs.js,
               })
               .catch((error) => console.log(error));
@@ -358,8 +448,23 @@ function addUpdateUrl() {
 //detect tab swtich ===================================
 function addTabSwitchEventListener() {
   browser.tabs.onActivated.addListener(handleTabSwitch);
-  browser.tabs.onRemoved.addListener(handleTabSwitch);
-  browser.tabs.onUpdated.addListener(handleTabSwitch);
+  browser.tabs.onRemoved.addListener((tabId) => {
+    if (tabId === ttsTabId) {
+      TTS.stopTTS();
+    }
+  });
+  // fires for every tab and also for title / favicon changes
+  browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+    if (changeInfo.status != "loading") {
+      return;
+    }
+    if (tabId === ttsTabId) {
+      TTS.stopTTS();
+    }
+    if (tab?.active) {
+      removeContextAll();
+    }
+  });
 }
 
 function handleTabSwitch() {
@@ -369,9 +474,16 @@ function handleTabSwitch() {
 
 // detect local pdf file and redirect to translated pdf=====================================================================
 function addPdfFileTabListener() {
-  browser.tabs.onUpdated.addListener(function (tabId, changeInfo, tab) {
+  browser.tabs.onUpdated.addListener(async function (tabId, changeInfo, tab) {
     // only run when loading and local pdf file
-    if (changeInfo.status != "loading" || setting?.detectPDF == "false") {
+    if (
+      changeInfo.status != "loading" ||
+      !checkIsLocalPdfUrl(changeInfo?.url)
+    ) {
+      return;
+    }
+    await waitSetting().catch(() => {});
+    if (setting?.detectPDF == "false") {
       return;
     }
 
@@ -406,7 +518,8 @@ function addFirefoxPdfRedirectListener() {
     return;
   }
   browser.webRequest.onBeforeRequest.addListener(
-    function (details) {
+    async function (details) {
+      await waitSetting().catch(() => {});
       if (setting?.detectPDF === "false") {
         return {};
       }
@@ -428,6 +541,7 @@ function addSearchBarListener() {
   });
 
   browser.omnibox.onInputEntered.addListener(async (text) => {
+    await waitSetting();
     var translatedResult = await translate(
       {
         text,

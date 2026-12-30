@@ -11,11 +11,11 @@
         "128": "icons/icon_128.png"
     },
     "content_security_policy": "script-src 'self' 'wasm-unsafe-eval' ;  object-src 'none'",
-    "permissions": ["storage", "tabs", "scripting", "contextMenus", "search", "webRequest", "webRequestBlocking", "<all_urls>"],
+    "permissions": ["storage", "unlimitedStorage", "tabs", "scripting", "contextMenus", "search", "webRequest", "webRequestBlocking", "<all_urls>"],
 
 
 
-    "web_accessible_resources": ["pdfjs/web/viewer.html", "ocr.html", "opencvHandler.html", "videoHandler.js","googleDocInject.js","subtitle.js", "offscreen.js", "popup.html"],
+    "web_accessible_resources": ["pdfjs/web/viewer.html", "ocr.html", "opencvHandler.html", "videoHandler.js","googleDocInject.js","subtitle.js", "offscreen.js"],
     "commands": {
         "copy-translated-text": {
         "suggested_key": {

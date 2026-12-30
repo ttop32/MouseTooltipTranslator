@@ -16,6 +16,7 @@ export default class Netflix extends BaseVideo {
   static captionWindowSelector = "";
   static captionBoxSelector = "";
   static sub = {};
+  static activateCount = 0;
   static subtitleLangDict = {
     "zh-CN": "zh-Hans",
     "zh-TW": "zh-Hant",
@@ -31,17 +32,21 @@ export default class Netflix extends BaseVideo {
     this.callMethodFromInject("activateCaption", url);
   }
   static async activateCaption(url) {
-    // skip if user caption off, is shorts skip
-    if (!this.isVideoUrl(url)) {
+    // a newer navigation makes every pending activation stale
+    var activateId = ++this.activateCount;
+    var isStale = () => activateId != this.activateCount;
+    if (!this.isVideoUrl(url) || this.setting["detectSubtitle"] == "null") {
+      this.killIntercept();
       return;
     }
-    await this.waitPlayerReady(); //wait player load
+    await this.waitPlayerReady(isStale); //wait player load
+    if (isStale()) return;
     // get video lang
 
-    this.killInterceptDebounce(); // end caption intercept
     await this.interceptCaption(); // start caption intercept
     await this.wait(3000); //wait for 3s
-    await this.waitUntil(() => this.getVideoId());
+    await this.waitUntil(() => isStale() || this.getVideoId());
+    if (isStale()) return;
     var lang = await this.getPreferredSourceLang();
     if (this.checkPlayerCaptionOff()) {
       console.log("caption is off");
@@ -50,13 +55,13 @@ export default class Netflix extends BaseVideo {
       this.requestTrack(lang, videoId); //turn on caption on specified lang
     }
   }
-  static async isVideoUrl(url) {
+  static isVideoUrl(url) {
     return url.includes(`${this.baseUrl}/watch`);
   }
-  static async waitPlayerReady() {
-    await this.waitUntil(() => this.getPlayer());
-    var player = this.getPlayer();
-    await this.waitUntil(() => player.getAudioTrack());
+  static async waitPlayerReady(isStale = () => false) {
+    await this.waitUntil(
+      () => isStale() || this.getPlayer()?.getAudioTrack()
+    );
   }
   static setPlayerCaption(lang) {
     this.getPlayer().setTimedTextTrack(lang);
@@ -95,7 +100,8 @@ export default class Netflix extends BaseVideo {
     return player;
   }
   static getVideoId() {
-    return String(this.getPlayer()?.getMovieId());
+    var videoId = this.getPlayer()?.getMovieId();
+    return videoId == null ? undefined : String(videoId);
   }
   static extractVideoId(url) {
     const match = url.match(/\/watch\/(\d+)/);
@@ -107,8 +113,8 @@ export default class Netflix extends BaseVideo {
       return;
     }
     this.interceptorLoaded = true;
-    this.interceptor.apply();
-    this.interceptor.on("request", async ({ request, requestId }) => {
+    this.applyInterceptor();
+    this.interceptor.on("request", async ({ request, controller }) => {
       if (!this.captionRequestPattern.test(request.url)) {
         return;
       }
@@ -121,8 +127,15 @@ export default class Netflix extends BaseVideo {
         var videoId = this.getVideoId();
         //get source lang sub
         var response = await this.requestSubtitle(request.url);
+        if (response.ok === false) {
+          return; // let the player see the error and try its other servers
+        }
         var targetLang = this.getPreferredTargetLang();
-        xml = await response.text();
+        var body = await response.text();
+        if (!body.trimStart().startsWith("<")) {
+          return; // image based subtitle, text() would corrupt it
+        }
+        xml = body;
         var sub1 = this.parseSubtitle(xml, videoId, sourceLang);
         // 단일 자막은 원본 xml 그대로 반환 → ruby/br/nested span 구조 100% 보존
         var xmlRes = xml;
@@ -144,12 +157,12 @@ export default class Netflix extends BaseVideo {
             xmlRes = mergedXml;
           }
         }
-        request.respondWith(new Response(xmlRes));
+        controller.respondWith(new Response(xmlRes));
       } catch (error) {
         console.log(error);
         if (xml) {
           try {
-            request.respondWith(new Response(xml));
+            controller.respondWith(new Response(xml));
           } catch (respondError) {
             console.log(respondError);
           }
@@ -215,16 +228,28 @@ export default class Netflix extends BaseVideo {
     }
     var subList = this.getTrackList();
     var offTrack = this.getOffTrack();
-    const selectedTimedTextTrack = subList
-      ?.sort((a, b) => (a.trackType === "ASSISTIVE" ? -1 : 1))
-      ?.filter((textTrack) => textTrack.isImageBased === false)
-      ?.filter((textTrack) => textTrack.trackId !== offTrack?.trackId)
-      ?.find(
+    const trackList = subList
+      .filter(
         (textTrack) =>
-          textTrack.bcp47 === lang || textTrack.bcp47.includes(lang)
+          textTrack.isImageBased === false &&
+          textTrack.bcp47 &&
+          textTrack.trackId !== offTrack?.trackId
+      )
+      .sort(
+        (a, b) =>
+          (b.trackType === "ASSISTIVE") - (a.trackType === "ASSISTIVE")
       );
+    const selectedTimedTextTrack =
+      trackList.find((textTrack) => textTrack.bcp47 === lang) ||
+      trackList.find((textTrack) => isSameLanguage(textTrack.bcp47, lang)) ||
+      trackList.find((textTrack) => textTrack.bcp47.includes(lang));
     if (!selectedTimedTextTrack) {
       return null;
+    }
+    // parseSubtitle() files the track under its own code (es-ES for es)
+    lang = selectedTimedTextTrack.bcp47;
+    if (this.sub?.[videoId]?.[lang]) {
+      return this.sub[videoId][lang];
     }
     this.setTextTrack(selectedTimedTextTrack);
     try {

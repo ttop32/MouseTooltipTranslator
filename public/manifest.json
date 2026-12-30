@@ -15,6 +15,7 @@
   },
   "permissions": [
     "storage",
+    "unlimitedStorage",
     "tts",
     "tabs",
     "scripting",
@@ -34,8 +35,7 @@
         "ocr.html",
         "opencvHandler.html",
         "googleDocInject.js",
-        "subtitle.js",
-        "popup.html"
+        "subtitle.js"
       ],
       "matches": [
         "<all_urls>"

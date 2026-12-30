@@ -57,7 +57,7 @@
 import _ from "lodash";
 import { mapState } from "pinia";
 import { useSettingStore } from "/src/stores/setting.js";
-import TextUtil from "/src/util/text_util.js";
+import { downloadCsv, toCsv } from "/src/util/csv.js";
 
 export default {
   name: "HistoryView",
@@ -111,25 +111,15 @@ export default {
     },
     getCsvContent() {
       var headerKey = this.getHeaderKey();
-      var csvContent = this.setting["historyList"].map((history) => {
-        var line = "";
-        headerKey.forEach(
-          (key) =>
-            (line +=
-            TextUtil.trimAllSpace(history[key]).replace(/[,#'"]/g, " ") + ",")
-        );
-        return line;
-      });
-      csvContent = [headerKey.join(",")].concat(csvContent).join("\n");
-      return csvContent;
+      return toCsv([
+        headerKey,
+        ...this.setting["historyList"].map((history) =>
+          headerKey.map((key) => history[key])
+        ),
+      ]);
     },
     downloadCSV() {
-      var csvContent = this.getCsvContent();
-      var url = "data:text/csv;charset=utf-8,%EF%BB%BF" + encodeURI(csvContent);
-      var link = document.createElement("a");
-      link.href = url;
-      link.download = "Mouse_Tooltip_Translator_History.csv";
-      link.click();
+      downloadCsv(this.getCsvContent(), "Mouse_Tooltip_Translator_History.csv");
     },
   },
 };

@@ -398,6 +398,78 @@
 	"Support_this_extension": {
 		"message": "Support this extension"
 	},
+	"Page_Translate_Mode": {
+		"message": "حالت ترجمه کل صفحه"
+	},
+	"Pin_Tooltip_With_Actions": {
+		"message": "ثابت ماندن بالن ترجمه با دکمه‌های کپی و صوت"
+	},
+	"UI_Font_Family": {
+		"message": "فونت رابط کاربری افزونه"
+	},
+	"Classic_Tabs": {
+		"message": "تب‌های افقی کلاسیک"
+	},
+	"Vertical_Sidebar": {
+		"message": "منوی کناری عمودی"
+	},
+	"Wrap_Pills": {
+		"message": "ردیفی چندخطی (همه تب‌ها)"
+	},
+	"UI_Navigation_Layout": {
+		"message": "چیدمان منوی تب‌ها"
+	},
+	"Bilingual": {
+		"message": "دوزبانه (پاراگراف‌به‌پاراگراف)"
+	},
+	"Replace": {
+		"message": "جایگزینی متن اصلی"
+	},
+	"Region_OCR_When": {
+		"message": "کلید OCR ناحیه دلخواه"
+	},
+	"Side_Panel": {
+		"message": "پنل کناری (Side Panel)"
+	},
+	"Use_Neural_TTS": {
+		"message": "استفاده از Neural TTS"
+	},
+	"Neural_TTS_Endpoint": {
+		"message": "آدرس API موتور Neural TTS"
+	},
+	"Neural_TTS_Api_Key": {
+		"message": "کلید API موتور Neural TTS"
+	},
+	"Neural_TTS_Model": {
+		"message": "مدل Neural TTS"
+	},
+	"Neural_TTS_Voice": {
+		"message": "صدای Neural TTS"
+	},
+	"Speak_into_the_microphone_to_see_the_translation": {
+		"message": "Speak into the microphone to see the translation"
+	},
+	"Speech_recognition_is_not_supported_in_this_browser": {
+		"message": "Speech recognition is not supported in this browser"
+	},
+	"Allow_the_microphone_for_this_page_and_come_back": {
+		"message": "Allow the microphone for this page and come back"
+	},
+	"Speech_recognition_service_is_unreachable": {
+		"message": "Speech recognition service is unreachable"
+	},
+	"Import_Failed": {
+		"message": "This file is not a valid settings backup."
+	},
+	"Current_Site_Unavailable_Title": {
+		"message": "Not a website"
+	},
+	"Current_Site_Unavailable": {
+		"message": "Open this menu from the toolbar icon while viewing the website."
+	},
+	"LLM_Ollama_Origins_Hint": {
+		"message": "Ollama blocks browser extensions by default. Start it with OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*"
+	},
 	"Feed_a_coffee_to_the_extension_devs": {
 		"message": "Feed a coffee to the extension devs"
 	},
@@ -712,53 +784,5 @@
 	},
 	"appDesc": {
 		"message": "TOOLTIP TOOLTIP مترجم ترجمه متن ماوس با استفاده از Google Translate. Support OCR, TTS, manga translator & pdf translator."
-	},
-	"Page_Translate_Mode": {
-		"message": "حالت ترجمه کل صفحه"
-	},
-	"Bilingual": {
-		"message": "دوزبانه (پاراگراف‌به‌پاراگراف)"
-	},
-	"Replace": {
-		"message": "جایگزینی متن اصلی"
-	},
-	"Region_OCR_When": {
-		"message": "کلید OCR ناحیه دلخواه"
-	},
-	"Side_Panel": {
-		"message": "پنل کناری (Side Panel)"
-	},
-	"Use_Neural_TTS": {
-		"message": "استفاده از Neural TTS"
-	},
-	"Neural_TTS_Endpoint": {
-		"message": "آدرس API موتور Neural TTS"
-	},
-	"Neural_TTS_Api_Key": {
-		"message": "کلید API موتور Neural TTS"
-	},
-	"Neural_TTS_Model": {
-		"message": "مدل Neural TTS"
-	},
-	"Neural_TTS_Voice": {
-		"message": "صدای Neural TTS"
-	},
-	"Pin_Tooltip_With_Actions": {
-		"message": "ثابت ماندن بالن ترجمه با دکمه‌های کپی و صوت"
-	},
-	"UI_Font_Family": {
-		"message": "فونت رابط کاربری افزونه"
-	},
-	"UI_Navigation_Layout": {
-		"message": "چیدمان منوی تب‌ها"
-	},
-	"Wrap_Pills": {
-		"message": "ردیفی چندخطی (همه تب‌ها)"
-	},
-	"Vertical_Sidebar": {
-		"message": "منوی کناری عمودی"
-	},
-	"Classic_Tabs": {
-		"message": "تب‌های افقی کلاسیک"
 	}
 }

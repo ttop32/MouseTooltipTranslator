@@ -28,13 +28,16 @@ function bindIFrameEvent(iframe) {
       evt.key = e?.key;
       evt.code = e?.code;
       evt.ctrlKey = e?.ctrlKey;
+      evt.altKey = e?.altKey;
+      evt.shiftKey = e?.shiftKey;
+      evt.metaKey = e?.metaKey;
+      evt.repeat = e?.repeat;
       evt.clientX = e?.clientX ? e.clientX + clRect.left : "";
       evt.clientY = e?.clientY ? e.clientY + clRect.top : "";
 
       evt.iframeX = e?.clientX;
       evt.iframeY = e?.clientY;
 
-      window.dispatchEvent(evt);
       document.dispatchEvent(evt);
     });
   });

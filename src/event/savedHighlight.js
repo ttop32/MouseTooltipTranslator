@@ -13,11 +13,14 @@
 // Only words whose group is enabled are highlighted; if no group is enabled
 // nothing runs (zero cost by default, since groups start disabled).
 
+import { debounce } from "lodash";
+
 const STYLE_ID = "mtt-saved-hl-style";
 const NAME_PREFIX = "mtt-saved-"; // CSS ::highlight() registration name prefix
 const MAX_TEXT_NODES = 8000; // stop scanning very large pages
 const MAX_HIGHLIGHTS = 3000; // cap total matched ranges
 const OBSERVER_DEBOUNCE = 700; // ms
+const OBSERVER_MAX_WAIT = 3000; // ms, for pages that never stop changing
 
 const SKIP_TAGS = new Set([
   "SCRIPT",
@@ -31,12 +34,14 @@ const SKIP_TAGS = new Set([
 ]);
 
 const NON_ALNUM = /[^\p{L}\p{N}]+/gu; // runs of non letters/numbers (unicode aware)
+// scripts written without spaces, or with particles attached to the word
+const UNSPACED =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 const ALNUM_UNICODE = /[\p{L}\p{N}]/u; // single non-ASCII letter/number test
 
 let currentMap = null; // normalized-lowercased phrase -> color
 let matcher = null; // RegExp compiled from currentMap keys (rebuilt only on refresh)
 let observer = null;
-let debounceId = null;
 const colorToName = new Map(); // color -> stable ::highlight() name
 const activeNames = new Set(); // names currently registered in CSS.highlights
 let nameSeq = 0;
@@ -103,9 +108,17 @@ function buildWordColorMap(setting) {
 
 // one alternation regex for all phrases; longer phrases first so they win at a
 // position. Reused across repaints (matchAll clones, so it is never mutated).
-function buildMatcher(map) {
+export function buildMatcher(map) {
   const phrases = [...map.keys()].sort((a, b) => b.length - a.length);
-  return new RegExp(phrases.map(escapeRegExp).join("|"), "gi");
+  return new RegExp(phrases.map(getPhrasePattern).join("|"), "giu");
+}
+
+// "art" must not match inside "start"
+function getPhrasePattern(phrase) {
+  const chars = [...phrase];
+  const before = UNSPACED.test(chars[0]) ? "" : "(?<![\\p{L}\\p{N}])";
+  const after = UNSPACED.test(chars.at(-1)) ? "" : "(?![\\p{L}\\p{N}])";
+  return before + escapeRegExp(phrase) + after;
 }
 
 // Phrase normalization (no index map needed): collapse every run of non-alnum
@@ -135,14 +148,25 @@ function scanPage() {
   const chunks = [];
   let base = 0; // absolute offset across all node text
   let prevSpace = true; // drop leading separators; collapse across node boundaries
+  let prevNode = null;
+  const blocks = new Map();
   for (const node of nodes) {
     const v = node.nodeValue;
+    if (!prevSpace && isTextSeparated(prevNode, node, blocks)) {
+      out.push(" ");
+      map.push(base - 1);
+      prevSpace = true;
+    }
+    prevNode = node;
     chunks.push({ node, start: base, len: v.length });
     for (let i = 0; i < v.length; i++) {
-      const ch = v[i];
+      const ch = String.fromCodePoint(v.codePointAt(i));
       if (isAlnum(ch)) {
-        out.push(ch);
-        map.push(base + i);
+        for (let k = 0; k < ch.length; k++) {
+          out.push(ch[k]);
+          map.push(base + i + k);
+        }
+        i += ch.length - 1;
         prevSpace = false;
       } else if (!prevSpace) {
         out.push(" ");
@@ -157,6 +181,27 @@ function scanPage() {
     map.pop();
   }
   return { norm: out.join(""), map, chunks };
+}
+
+// words of two blocks are not one word, even without whitespace between the tags
+function isTextSeparated(prev, node, blocks) {
+  return (
+    getBlock(prev.parentElement, blocks) !== getBlock(node.parentElement, blocks) ||
+    node.previousSibling?.nodeName === "BR"
+  );
+}
+
+function getBlock(el, blocks) {
+  if (!blocks.has(el)) {
+    const isInline = /^(inline|contents|ruby.*)$/.test(
+      getComputedStyle(el).display
+    );
+    blocks.set(
+      el,
+      isInline && el.parentElement ? getBlock(el.parentElement, blocks) : el
+    );
+  }
+  return blocks.get(el);
 }
 
 // Find every saved phrase in the page (across node boundaries) and register
@@ -257,20 +302,18 @@ function applyHighlightBuckets(byColor) {
 // that hydrate & swap the results container after load), debounced. We recompute
 // ranges over the whole body; since we never mutate the DOM, there is no feedback
 // loop and no need to pause the observer.
+const repaintWithDelay = debounce(() => paintHighlights(), OBSERVER_DEBOUNCE, {
+  maxWait: OBSERVER_MAX_WAIT,
+});
+
 function connectObserver() {
   if (observer || !document.body) return;
-  observer = new MutationObserver(() => {
-    clearTimeout(debounceId);
-    debounceId = setTimeout(() => {
-      if (!currentMap?.size) return;
-      paintHighlights();
-    }, OBSERVER_DEBOUNCE);
-  });
+  observer = new MutationObserver(repaintWithDelay);
   observer.observe(document.body, { childList: true, subtree: true });
 }
 
 function disconnectObserver() {
-  clearTimeout(debounceId);
+  repaintWithDelay.cancel();
   observer?.disconnect();
   observer = null;
 }

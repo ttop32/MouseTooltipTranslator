@@ -2,7 +2,7 @@
 //it gets translation and tts from background.js
 //intercept pdf url
 import $ from "jquery";
-import tippy, { sticky, hideAll } from "tippy.js";
+import tippy, { sticky } from "tippy.js";
 import matchUrl from "match-url-wildcard";
 import delay from "delay";
 import browser from "webextension-polyfill";
@@ -19,7 +19,8 @@ import {
   getNextExpandedRange,
   getFirstExpandedRangeInDoc,
   getMouseoverText,
-  forceTriggerMouseoverText
+  forceTriggerMouseoverText,
+  updateMouseoverDelay,
 } from "/src/event/mouseover";
 import * as util from "/src/util";
 import * as dom_util from "/src/util/dom";
@@ -27,7 +28,10 @@ import {
   refreshSavedWordHighlight,
   cleanupSavedWordHighlight,
 } from "/src/event/savedHighlight.js";
-import { togglePageTranslate } from "/src/event/pageTranslate.js";
+import {
+  togglePageTranslate,
+  cleanupPageTranslate,
+} from "/src/event/pageTranslate.js";
 
 import * as ocrView from "/src/ocr/ocrView.js";
 import {
@@ -47,6 +51,7 @@ import {
   getLocalizedLangName,
   isRedundantTranslation,
   isLangExcluded,
+  normalizeLangCode,
 } from "/src/util/lang.js";
 import * as speech from "/src/speech";
 
@@ -88,12 +93,20 @@ var isStopAutoReaderOn = false;
 var autoReaderHistory = [];
 var autoReaderPos = -1;
 var autoReaderPending = null; // "next" | "prev" | null
+var autoReaderRange = null; // range being read
+var autoReaderLangs = []; // languages being spoken, for the speed control
+var autoReaderDone = null; // resolves when the running read-aloud has ended
+var autoReaderStartId = 0;
+var isTooltipStarted = false;
+var isSiteExcluded = false; // the exclude / white list blocks this page
+var frameTabUrl = null; // url of the tab, asked once by an iframe
 var extensionDisabled = false; // session on/off toggled by keyToggleEnable (#126)
 var isTranslatingWriting = false; // re-entrancy guard for the writing-translate hotkey (#75)
 
 var tooltipRemoveTimeoutId = "";
 var tooltipRemoveTime = 3000;
 var autoReaderScrollTime = 400;
+var autoReaderMaxLength = 5000; // a tooltip is limited to 1000 chars, reading is not
 var bookFusionActiveIframe = null;
 
 var listenText = "";
@@ -114,16 +127,41 @@ var pendingControlLeftTimer = null;
     injectGoogleDocAnnotation(); //check google doc and add annotation env var
     bindBookFusionIframe(); // bridge bookfusion iframe events
     loadDestructor(); //remove previous tooltip script
-    await getSetting(); //load setting
-    if (checkExcludeUrl()) {
-      return;
+    if (util.isIframe()) {
+      frameTabUrl = await util.getTabUrl();
     }
+    await getSetting(); //load setting
+    await updateSiteExclusion();
+  } catch (error) {
+    console.log(error);
+  }
+})();
+
+// start once the page is allowed; a later exclusion only mutes it
+async function updateSiteExclusion() {
+  isSiteExcluded = !!checkExcludeUrl();
+  if (!isSiteExcluded) {
+    await startTooltip();
+  } else if (isTooltipStarted) {
+    resetTooltipStatus();
+    killAutoReader();
+    cleanupPageTranslate();
+    cleanupSavedWordHighlight();
+  }
+}
+
+async function startTooltip() {
+  if (isTooltipStarted || signal.aborted) {
+    return;
+  }
+  isTooltipStarted = true;
+  try {
     await dom_util.waitJquery(); //wait jquery load
     // If this is a web PDF we hijack it into our viewer (document is rewritten
     // to host the viewer iframe). The viewer loads its own contentScript.js, so
     // this throwaway wrapper document needs none of the tooltip env below —
     // stop init here to avoid injecting a second, useless tooltip stack onto it.
-    if (detectPDF()) return; //check current page is pdf
+    if (await detectPDF()) return; //check current page is pdf
     checkVideo(); // check  video  site for subtitle
     checkGoogleDocs(); // check google doc
     addElementEnv(); //add tooltip container
@@ -137,18 +175,18 @@ var pendingControlLeftTimer = null;
   } catch (error) {
     console.log(error);
   }
-})();
+}
 
 //determineTooltipShowHide based on hover, check mouse over word on every 700ms
 function startMouseoverDetector() {
-  enableMouseoverTextEvent(window, setting, () => keyDownList);
+  enableMouseoverTextEvent(window, setting, () => keyDownList, signal);
   addEventHandler("mouseoverText", stageTooltipTextHover);
 }
 
 //determineTooltipShowHide based on selection
 function startTextSelectDetector() {
   if (!util.isBookFusion()) {
-    enableSelectionEndEvent(window, setting["tooltipEventInterval"]); //set mouse drag text selection event
+    enableSelectionEndEvent(window, setting["tooltipEventInterval"], signal); //set mouse drag text selection event
   }
   addEventHandler("selectionEnd", stageTooltipTextSelect);
 }
@@ -286,12 +324,21 @@ async function stageTooltipText(text, actionType, range) {
 
   //stage current processing word
   stagedText = text;
-  var translatedData = await util.requestTranslate(
+  var translateTarget = useSecondary
+    ? setting["translateTarget2"]
+    : setting["translateTarget"];
+  var translation = util.requestTranslate(
     text,
     setting["translateSource"],
-    useSecondary ? setting["translateTarget2"] : setting["translateTarget"],
+    translateTarget,
     setting["translateReverseTarget"]
   );
+  var isSourceTts = isTtsOn && !readsTranslatedText(isTtsSwap);
+  if (isSourceTts) {
+    // the original text can be read without waiting for the translator (#391)
+    readSourceText(text, translation, translateTarget, timestamp);
+  }
+  var translatedData = (await translation) || {};
   var { targetText, sourceLang, targetLang } = translatedData;
 
   // if translation is not recent one, do not update
@@ -312,7 +359,10 @@ async function stageTooltipText(text, actionType, range) {
     handleTooltip(text, translatedData, actionType, range);
   }
   //if use_tts is on or activation key is pressed, do tts
-  if (isTtsOn) {
+  if (!isTtsOn || isSourceTts) {
+    return;
+  }
+  if (!translatedData.isBroken) {
     handleTTS(
       text,
       sourceLang,
@@ -322,7 +372,55 @@ async function stageTooltipText(text, actionType, range) {
       false,
       isTtsSwap
     );
+  } else if (/source/.test(setting["voiceTarget"])) {
+    readSourceText(text, translation, translateTarget, timestamp);
   }
+}
+
+// true when the speech needs the translated text
+function readsTranslatedText(isTtsSwap) {
+  var voiceTarget = setting["voiceTarget"];
+  return (
+    voiceTarget == "sourcetarget" ||
+    voiceTarget == "targetsource" ||
+    (isTtsSwap ? voiceTarget == "source" : voiceTarget == "target")
+  );
+}
+
+async function readSourceText(text, translation, targetLang, timestamp) {
+  var lang = await getReadingLang(text, translation);
+  if (
+    stagedText != text ||
+    isLangExcluded(setting["langExcludeList"], lang) ||
+    (setting["translateReverseTarget"] == "null" &&
+      isRedundantTranslation(text, text, lang, targetLang))
+  ) {
+    return;
+  }
+  handleTTS(text, lang, text, lang, timestamp, false, false, "source");
+}
+
+// language to read the original text in, without depending on the translator
+async function getReadingLang(text, translation) {
+  if (setting["translateSource"] != "auto") {
+    return setting["translateSource"];
+  }
+  // the translator knows best, so give it a moment. The browser guesses short
+  // latin words wrong ("hello" -> sr): wait longer, then trust the page language.
+  var isShortLatin =
+    text.length < 20 && /^[\p{Script=Latin}\P{L}]+$/u.test(text);
+  var translated = await Promise.race([
+    translation,
+    delay(isShortLatin ? 1000 : 300),
+  ]);
+  if (translated?.sourceLang && !translated.isBroken) {
+    return translated.sourceLang;
+  }
+  if (isShortLatin && document.documentElement.lang) {
+    return normalizeLangCode(document.documentElement.lang);
+  }
+  var lang = await util.detectLangBrowser(text);
+  return lang && lang != "und" ? normalizeLangCode(lang) : "auto";
 }
 
 async function handleTTS(
@@ -332,10 +430,16 @@ async function handleTTS(
   targetLang,
   timestamp,
   noInterrupt,
-  isTtsSwap
+  isTtsSwap,
+  voiceTarget
 ) {
   //kill auto reader if tts is on
   util.requestKillAutoReaderTabs(true);
+  if (isAutoReaderRunning) {
+    // its stop would also cancel a speech requested before it
+    await killAutoReader();
+    timestamp = Date.now();
+  }
   await delay(50);
   //tts
   callTTS(
@@ -345,7 +449,8 @@ async function handleTTS(
     targetLang,
     timestamp,
     noInterrupt,
-    isTtsSwap
+    isTtsSwap,
+    voiceTarget
   );
 }
 
@@ -368,10 +473,26 @@ async function callTTS(
   targetLang,
   timestamp,
   noInterrupt,
-  isTtsSwap
+  isTtsSwap,
+  voiceTarget
 ) {
   text = applyTtsReplace(text);
   targetText = applyTtsReplace(targetText);
+  if (voiceTarget) {
+    await util.sendMessage({
+      type: "tts",
+      data: {
+        sourceText: text,
+        sourceLang,
+        targetText,
+        targetLang,
+        voiceTarget,
+        timestamp: timestamp + 100,
+        noInterrupt,
+      },
+    });
+    return;
+  }
   if (isTtsSwap) {
     await util.requestTTS(
       targetText,
@@ -418,9 +539,6 @@ function showTooltip(text, preserveAutoReaderHighlight = false) {
 }
 
 function hideTooltip(resetAll = false, preserveAutoReaderHighlight = false) {
-  if (resetAll) {
-    // hideAll({ duration: 0 }); //hide all tippy
-  }
   tooltip?.hide();
   hideHighlight(preserveAutoReaderHighlight);
   removeTooltipContainer();
@@ -429,7 +547,7 @@ function hideTooltip(resetAll = false, preserveAutoReaderHighlight = false) {
 function removeTooltipContainer() {
   cancelRemoveTooltipContainer();
   tooltipRemoveTimeoutId = setTimeout(() => {
-    $("#mttContainer").remove();
+    tooltipContainer?.remove();
   }, tooltipRemoveTime);
 }
 
@@ -628,7 +746,7 @@ function highlightText(range, force = false) {
         width: rect.width * scaleX,
         height: rect.height * scaleY,
       },
-    }).appendTo("body");
+    }).appendTo(document.documentElement); // body can be an editor's content
   }
 }
 //Translate Writing feature==========================================================================================
@@ -645,6 +763,7 @@ async function translateWriting() {
     return;
   }
   isTranslatingWriting = true;
+  var writingBox = util.getActiveElement();
   try {
     // get writing text
     var writingText = await getWritingText();
@@ -659,7 +778,7 @@ async function translateWriting() {
       setting["translateTarget"]
     );
     //skip no translation or is too late to respond
-    if (isBroken) {
+    if (isBroken || !isStillWriting(writingBox)) {
       return;
     }
     await insertText(targetText);
@@ -668,9 +787,18 @@ async function translateWriting() {
   }
 }
 
+// the user may have moved to another box, or clicked the selection away
+function isStillWriting(writingBox) {
+  return (
+    util.isGoogleDoc() ||
+    ((util.getActiveElement() == writingBox || !writingBox?.isConnected) &&
+      hasSelection())
+  );
+}
+
 async function getWritingText() {
   // get current selected text,
-  if (hasSelection() && getSelectionText()?.length > 1) {
+  if (hasSelection() && getSelectionText()?.trim()) {
     return getSelectionText();
   }
   // if no select, select all to get all
@@ -719,6 +847,11 @@ async function insertText(text) {
 async function pasteTextExecCommand(text, firstTry = true) {
   if (!hasSelection() && !firstTry) {
     return;
+  }
+  // a selection over <p> has two line breaks per paragraph, and each one
+  // inserted would become a paragraph of its own
+  if (dom_util.getFocusedWritingBox()?.querySelector("p")) {
+    text = text.replace(/\n\n/g, "\n");
   }
   document.execCommand("insertText", false, text);
   await delay(300);
@@ -769,7 +902,12 @@ function loadEventListener() {
   addEventHandler("mouseup", handleMouseKeyUp);
   
   //detect tab switching to reset env
-  addEventHandler("blur", resetTooltipStatus);
+  addEventHandler("blur", (e) => {
+    // capture also delivers the blur of every element in the page
+    if (e.target === window) {
+      resetTooltipStatus();
+    }
+  });
   addEventHandler("beforeunload", killAutoReader);
 
   // when the user focuses a rich-text editor, drop our injected container right
@@ -778,7 +916,7 @@ function loadEventListener() {
   addEventHandler("focusin", () => {
     if (!util.isGoogleDoc() && dom_util.getFocusedWritingBox()) {
       hideTooltip(true);
-      $("#mttContainer").remove();
+      tooltipContainer?.remove();
     }
   });
 }
@@ -799,6 +937,11 @@ function handleTouchstart(e) {
 }
 
 function handleKeydown(e) {
+  // a page must not press our shortcuts. Keys relayed from an editor / book
+  // iframe are ours, and so is everything on an extension page.
+  if (!e.isTrusted && !e.isMttRelay && !isExtensionPage()) {
+    return;
+  }
   // (#354) AltGr's phantom ControlLeft (see the defer at the end of this handler)
   // is cancelled here when its paired AltRight arrives. Guarded by
   // getModifierState("AltGraph") so ONLY a real AltGr cancels the pending Left
@@ -851,6 +994,7 @@ function handleKeydown(e) {
   //if user pressed ctrl+f  ctrl+a, hide tooltip
   if (/KeyA|KeyF/.test(e.code) && e.ctrlKey) {
     mouseMoved = false;
+    stagedText = null;
     hideTooltip();
   } else if (e.code == "Escape") {
     cancelRegionOcr();
@@ -878,7 +1022,7 @@ function handleKeydown(e) {
     clearTimeout(pendingControlLeftTimer);
     pendingControlLeftTimer = setTimeout(() => {
       pendingControlLeftTimer = null;
-      holdKeydownList("ControlLeft");
+      holdKeydownList("ControlLeft", e.repeat);
     }, CTRL_VERIFICATION_DELAY);
     return;
   }
@@ -895,7 +1039,11 @@ function handleKeydown(e) {
     }
   }
 
-  holdKeydownList(e.code);
+  holdKeydownList(e.code, e.repeat);
+}
+
+function isExtensionPage() {
+  return window.location.origin == new URL(util.getUrlExt("/")).origin;
 }
 
 function handleKeyup(e) {
@@ -937,13 +1085,14 @@ function dismissTooltipOnClick(e) {
     return;
   }
   mouseMoved = false;
+  stagedText = null; // drop a pending translation, and allow the same text again
   hideTooltip();
 }
 function handleMouseKeyUp(e) {
   releaseKeydownList(mouseKeyMap[e.button]);
 }
 
-function holdKeydownList(key) {
+function holdKeydownList(key, isRepeat = false) {
   // toggle mode (#321): the swap / secondary-lang key flips its state on each
   // fresh press and is NOT cleared on release, so it stays switched. Reading
   // sites (getMouseoverType, stageTooltipText) check keyDownList[key] as before,
@@ -957,7 +1106,9 @@ function holdKeydownList(key) {
     return;
   }
   var detectKeyDown = recordKeydownList(key);
-  recordDoublePress(key);
+  if (!isRepeat) {
+    recordDoublePress(key);
+  }
   runKeydownPostProcess(key, detectKeyDown);
 }
 
@@ -1037,8 +1188,11 @@ function dispatchAction(action) {
       }
       break;
     case "keyToggleEnable": // master on/off for mouseover/select tooltip + TTS (#126)
-      extensionDisabled = !extensionDisabled;
-      hideTooltip();
+      setExtensionDisabled(!extensionDisabled);
+      util.sendMessage({
+        type: "broadcastTab",
+        data: { type: "toggleEnable", enabled: !extensionDisabled },
+      });
       util.requestStopTTS(Date.now() + 500);
       break;
     case "keyTTSPause": // pause / resume TTS from where it left off (#124)
@@ -1057,6 +1211,12 @@ function dispatchAction(action) {
   }
 }
 
+function setExtensionDisabled(isDisabled) {
+  extensionDisabled = isDisabled;
+  stagedText = null;
+  hideTooltip();
+}
+
 // (#352) true when the key bound to actionName is currently held (keyDownList)
 function isActionActive(actionName) {
   const key = setting[actionName];
@@ -1071,6 +1231,7 @@ async function startAutoReader(forceStart = false) {
     return;
   }
   var isTtsSwap = keyDownDoublePress[setting["keyDownAutoReader"]];
+  var startId = ++autoReaderStartId;
   util.clearSelection();
   util.requestKillAutoReaderTabs();
   await killAutoReader();
@@ -1081,10 +1242,13 @@ async function startAutoReader(forceStart = false) {
   var mouseoverRange =
     hoveredData?.mouseoverRange ||
     (await getMouseoverText(clientX, clientY)).mouseoverRange;
+  if (startId != autoReaderStartId) {
+    return; // pressed again meanwhile
+  }
   if (setting["showAutoReaderTranslation"] != "true") {
     hideTooltip();
   }
-  processAutoReader(mouseoverRange, isTtsSwap);
+  autoReaderDone = processAutoReader(mouseoverRange, isTtsSwap);
 }
 
 function syncBookFusionActiveIframe(range) {
@@ -1100,6 +1264,15 @@ function syncBookFusionActiveIframe(range) {
 // arrow-key control while the read-aloud runs (#180):
 //   left/right = previous/next paragraph, up/down = speed +/-
 function handleAutoReaderKey(e) {
+  if (
+    e.altKey ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.shiftKey ||
+    dom_util.getFocusedWritingBox()
+  ) {
+    return false;
+  }
   if (e.code == "ArrowLeft" || e.code == "ArrowRight") {
     autoReaderPending = e.code == "ArrowRight" ? "next" : "prev";
     // force-stop the current sentence (auto-reader TTS runs with noInterrupt) so
@@ -1116,29 +1289,37 @@ function handleAutoReaderKey(e) {
   return false;
 }
 
+// setting keys of the speed in effect for the languages being read
+function getAutoReaderRateKeys() {
+  var langs = autoReaderLangs.length
+    ? autoReaderLangs
+    : [setting["translateTarget"]];
+  var keys = langs.map((lang) => {
+    var code = String(lang);
+    return (
+      [code, normalizeLangCode(code), code.split("-")[0]]
+        .map((name) => "ttsRate_" + name)
+        .find((key) => setting[key] && setting[key] !== "default") || "voiceRate"
+    );
+  });
+  return [...new Set(keys)];
+}
+
 // adjust the read-aloud speed (applies from the next paragraph). Changes whichever
-// rate setting is actually in effect for the target language, then persists it so
-// the background TTS picks it up.
+// rate setting is actually in effect for the language being read, then persists it
+// so the background TTS picks it up.
 function adjustAutoReaderSpeed(delta) {
-  var tgt = setting["translateTarget"];
-  var key = "voiceRate";
-  if (setting["ttsRate_" + tgt] && setting["ttsRate_" + tgt] !== "default") {
-    key = "ttsRate_" + tgt;
-  }
-  var rate = Number(setting[key]) || 1.0;
+  var rate = getEffectiveAutoReaderRate();
   rate = Math.min(2.0, Math.max(0.5, Math.round((rate + delta) * 10) / 10));
-  setting[key] = String(rate);
+  for (var key of getAutoReaderRateKeys()) {
+    setting[key] = rate.toFixed(1);
+  }
   setting.save?.();
   updateAutoReaderBar({ rate });
 }
 
 function getEffectiveAutoReaderRate() {
-  var tgt = setting["translateTarget"];
-  var key = "voiceRate";
-  if (setting["ttsRate_" + tgt] && setting["ttsRate_" + tgt] !== "default") {
-    key = "ttsRate_" + tgt;
-  }
-  return Number(setting[key]) || 1.0;
+  return Number(setting[getAutoReaderRateKeys()[0]]) || 1.0;
 }
 
 function resetAutoReaderNav() {
@@ -1178,15 +1359,36 @@ function getAutoReaderNextRange(forwardRange) {
 }
 
 async function processAutoReader(stagedRange, isTtsSwap) {
-  if (!stagedRange || isStopAutoReaderOn) {
-    hideTooltip();
-    hideAutoReaderBar();
-    isStopAutoReaderOn = false;
-    isAutoReaderRunning = false;
-    return;
-  }
-  syncBookFusionActiveIframe(stagedRange);
   isAutoReaderRunning = true;
+  var failCount = 0;
+  try {
+    while (stagedRange && !isStopAutoReaderOn) {
+      var { nextRange, speechTime } = await readAutoReaderRange(
+        stagedRange,
+        isTtsSwap
+      );
+      // speech that ends at once has failed; don't race through the page
+      var isFailed = speechTime < 150 && !autoReaderPending;
+      failCount = isFailed ? failCount + 1 : 0;
+      if (failCount >= 3) {
+        break;
+      }
+      stagedRange = getAutoReaderNextRange(nextRange);
+    }
+  } catch (error) {
+    console.log(error);
+  }
+  isStopAutoReaderOn = false;
+  isAutoReaderRunning = false;
+  autoReaderRange = null;
+  hideTooltip();
+  hideAutoReaderBar();
+  resetAutoReaderNav(); // clear arrow-key history when reading stops (#180)
+}
+
+async function readAutoReaderRange(stagedRange, isTtsSwap) {
+  syncBookFusionActiveIframe(stagedRange);
+  autoReaderRange = stagedRange;
   recordAutoReaderHistory(stagedRange);
   showAutoReaderBar(
     {
@@ -1214,78 +1416,94 @@ async function processAutoReader(stagedRange, isTtsSwap) {
       isPaused: false,
     }
   );
-  var text = util.extractTextFromRange(stagedRange);
+  var text = util.extractTextFromRange(stagedRange, autoReaderMaxLength);
+  var isSourceTts = !readsTranslatedText(isTtsSwap);
   var needsTranslation = shouldTranslateAutoReader(isTtsSwap);
-  var translatedData;
-  if (needsTranslation) {
-    translatedData = await util.requestTranslate(
+  var requestTranslation = () =>
+    util.requestTranslate(
       text,
       setting["translateSource"],
       setting["translateTarget"],
       setting["translateReverseTarget"]
     );
-  } else {
-    var detectedSourceLang =
-      setting["translateSource"] == "auto"
-        ? await util.detectLangBrowser(text)
-        : setting["translateSource"];
-    var sourceLang =
-      detectedSourceLang && detectedSourceLang != "und"
-        ? SettingUtil.parseLocaleLang(detectedSourceLang)
-        : null;
-    translatedData = sourceLang
-      ? {
-          targetText: text,
-          sourceLang,
-          targetLang: sourceLang,
-        }
-      : await util.requestTranslate(
-          text,
-          setting["translateSource"],
-          setting["translateTarget"],
-          setting["translateReverseTarget"]
-        );
-  }
-  var { targetText, sourceLang, targetLang } = translatedData;
+  var translation = needsTranslation && text ? requestTranslation() : null;
 
   scrollAutoReader(stagedRange);
   setTimeout(() => {
-    highlightText(stagedRange, true);
+    if (autoReaderRange === stagedRange) {
+      highlightText(stagedRange, true);
+    }
   }, autoReaderScrollTime);
   if (setting["showAutoReaderTranslation"] == "true") {
-    showTooltip(targetText);
+    showAutoReaderTooltip(stagedRange, translation);
   }
 
-  var forwardRange =
+  var getNextRange = () =>
     getNextExpandedRange(stagedRange, setting["mouseoverTextType"]) ||
     getNextBookFusionChapterRange(stagedRange, setting["mouseoverTextType"]);
-  preloadNextTranslation(forwardRange, needsTranslation);
+  var nextRange = getNextRange();
+  preloadNextTranslation(nextRange, needsTranslation);
+  if (!text) {
+    return { nextRange };
+  }
+
+  var translatedData = isSourceTts ? null : await translation;
+  var voiceTarget;
+  if (!translatedData?.targetText || translatedData.isBroken) {
+    // no usable translation: the original text can still be read (#391)
+    var lang = await getReadingLang(text, translation);
+    translatedData = { targetText: text, sourceLang: lang, targetLang: lang };
+    voiceTarget = "source";
+  }
+  var { targetText, sourceLang, targetLang } = translatedData;
+  autoReaderLangs = getSpokenLangs(sourceLang, targetLang, isTtsSwap);
+  updateAutoReaderBar({ rate: getEffectiveAutoReaderRate() });
+  if (isStopAutoReaderOn || autoReaderPending) {
+    return { nextRange };
+  }
+  var startTime = Date.now();
   await callTTS(
     text,
     sourceLang,
     targetText,
     targetLang,
-    Date.now(),
+    startTime,
     true,
-    isTtsSwap
+    isTtsSwap,
+    voiceTarget
   );
+  // the next text may have been added while reading (pdf pages render lazily)
+  return {
+    nextRange: nextRange || getNextRange(),
+    speechTime: Date.now() - startTime,
+  };
+}
 
-  // arrow keys may have requested a jump while this sentence was read (#180)
-  processAutoReader(getAutoReaderNextRange(forwardRange), isTtsSwap);
+async function showAutoReaderTooltip(range, translation) {
+  var { targetText, targetLang, isBroken } = (await translation) || {};
+  if (autoReaderRange !== range) {
+    return;
+  }
+  if (targetText && !isBroken) {
+    showTooltip(wrapMain(targetText, targetLang), true);
+  } else {
+    hideTooltip(false, true);
+  }
+}
+
+function getSpokenLangs(sourceLang, targetLang, isTtsSwap) {
+  var voiceTarget = setting["voiceTarget"];
+  if (/source.*target|target.*source/.test(voiceTarget)) {
+    return [sourceLang, targetLang];
+  }
+  return [readsTranslatedText(isTtsSwap) ? targetLang : sourceLang];
 }
 
 function shouldTranslateAutoReader(isTtsSwap) {
-  if (setting["showAutoReaderTranslation"] == "true") {
-    return true;
-  }
-
-  var voiceTarget = setting["voiceTarget"];
-  var readsTranslatedText =
-    voiceTarget == "sourcetarget" ||
-    voiceTarget == "targetsource" ||
-    (isTtsSwap ? voiceTarget == "source" : voiceTarget == "target");
-
-  return readsTranslatedText;
+  return (
+    setting["showAutoReaderTranslation"] == "true" ||
+    readsTranslatedText(isTtsSwap)
+  );
 }
 
 function getNextBookFusionChapterRange(currentRange, detectType) {
@@ -1301,7 +1519,13 @@ async function preloadNextTranslation(stagedRange, shouldTranslate) {
     return;
   }
   await delay(700);
-  var text = util.extractTextFromRange(stagedRange);
+  if (!isAutoReaderRunning) {
+    return;
+  }
+  var text = util.extractTextFromRange(stagedRange, autoReaderMaxLength);
+  if (!text) {
+    return;
+  }
   util.requestTranslate(
     text,
     setting["translateSource"],
@@ -1333,22 +1557,15 @@ function scrollAutoReader(range) {
 }
 
 async function killAutoReader() {
-  if (!isAutoReaderRunning || isStopAutoReaderOn) {
+  if (!isAutoReaderRunning) {
     return;
   }
-  isStopAutoReaderOn = true;
-  util.requestStopTTS(Date.now(), true);
-  await util.waitUntilForever(() => !isAutoReaderRunning);
-  isStopAutoReaderOn = false;
-  hideAutoReaderBar();
-  resetAutoReaderNav(); // clear arrow-key history when reading stops (#180)
-}
-function disableEdgeMiniMenu(e) {
-  if (util.isEdge() && mouseKeyMap[e.button] == "ClickLeft") {
-    e.preventDefault();
+  if (!isStopAutoReaderOn) {
+    isStopAutoReaderOn = true;
+    util.requestStopTTS(Date.now(), true);
   }
+  await autoReaderDone;
 }
-
 
 async function releaseKeydownList(key) {
   await delay(20);
@@ -1373,6 +1590,7 @@ async function releaseKeydownList(key) {
 function resetTooltipStatus(keyReset=true, mouseReset=true) {
   if (keyReset){
     keyDownList = { always: true }; //reset key press
+    keyPhysicalHeld = {};
   }
   if (mouseReset) {
     mouseMoved = false;
@@ -1442,7 +1660,13 @@ function checkWindowFocus() {
 function addMsgListener() {
   //handle copy
   util.addMessageListener("CopyRequest", (message) => {
-    TextUtil.copyTextToClipboard(message.text);
+    // every frame gets this; only a focused one may write the clipboard
+    if (!util.isIframe() || document.hasFocus()) {
+      TextUtil.copyTextToClipboard(message.text);
+    }
+  });
+  util.addMessageListener("toggleEnable", (message) => {
+    setExtensionDisabled(!message.enabled);
   });
   util.addMessageListener("killAutoReaderTabs", killAutoReader);
   util.addMessageListener("startRegionOcr", () => startRegionOcr(setting));
@@ -1455,8 +1679,12 @@ function addMsgListener() {
   });
 }
 
+function getPageUrl() {
+  return frameTabUrl ?? window.location.href;
+}
+
 function checkExcludeUrl() {
-  var url = util.getCurrentUrl();
+  var url = getPageUrl();
   var isExcludeBan = matchSite(url, setting["websiteExcludeList"]);
   var isWhiteListBan =
     setting["websiteWhiteList"]?.length != 0 &&
@@ -1517,7 +1745,7 @@ function applyPerSiteTargetLang(changes) {
     globalTranslateTarget = setting["translateTarget"];
   }
   var matched = matchTargetLangForUrl(
-    util.getCurrentUrl(),
+    getPageUrl(),
     setting["websiteTargetLangList"]
   );
   var effective = matched || globalTranslateTarget;
@@ -1552,18 +1780,53 @@ function matchTargetLangForUrl(url, list) {
 
 // setting handling & container style===============================================================
 
+// settings that change neither the tooltip nor the text shown in it
+const NON_TOOLTIP_SETTING =
+  /^(popupCount|coffeeCount|lastSettingTab|langPriority|card[A-Z]|deck|history|wordGroups|saveContextMenu|compactMode|ui[A-Z]|voice|tts|neuralTts|useNeuralTts|sync|subtitleButtonToggle)/;
+const SITE_LIST_SETTING = /^website/;
+const SUBTITLE_SETTING =
+  /^(detectSubtitle|subtitleButtonToggle|translateSource|translateTarget|translateReverseTarget|translatorVendor|langExcludeList|websiteTargetLangList)$/;
+
 async function getSetting() {
-  setting = await SettingUtil.loadSetting(function settingCallbackFn(changes) {
-    applyPerSiteTargetLang(changes); // re-derive per-site target override (#262)
-    resetTooltipStatus(true, false);
-    applyStyleSetting();
-    checkVideo();
-    speech.initSpeechRecognitionLang(setting);
-    refreshSavedWordHighlight(setting); // re-highlight on group enable/color change
-    rebuildKeyBindings(); // rebuild the keyBindings map (#352)
-  });
+  setting = await SettingUtil.loadSetting(handleSettingChange);
   applyPerSiteTargetLang(); // apply per-site translate-target override (#262)
   rebuildKeyBindings(); // rebuild the keyBindings map (#352)
+  // history is left out of the setting callback, but a saved word is painted
+  browser.storage.onChanged.addListener((changes) => {
+    if (changes["historyList"] && isTooltipStarted && !isSiteExcluded) {
+      refreshSavedWordHighlight(setting);
+    }
+  });
+}
+
+async function handleSettingChange(changes) {
+  var isChanged = (pattern) =>
+    Object.keys(changes).some((key) => pattern.test(key));
+
+  if (isChanged(SITE_LIST_SETTING) && frameTabUrl != null) {
+    frameTabUrl = await util.getTabUrl();
+  }
+  applyPerSiteTargetLang(changes); // re-derive per-site target override (#262)
+  rebuildKeyBindings(); // rebuild the keyBindings map (#352)
+  var wasExcluded = isSiteExcluded;
+  if (isChanged(SITE_LIST_SETTING)) {
+    await updateSiteExclusion();
+  }
+  if (!tooltip || isSiteExcluded) {
+    return;
+  }
+  if (Object.keys(changes).some((key) => !NON_TOOLTIP_SETTING.test(key))) {
+    resetTooltipStatus(true, false);
+    applyStyleSetting();
+    updateMouseoverDelay();
+  }
+  if (isChanged(SUBTITLE_SETTING)) {
+    checkVideo();
+  }
+  speech.initSpeechRecognitionLang(setting);
+  if (changes["wordGroups"] || wasExcluded) {
+    refreshSavedWordHighlight(setting); // re-highlight on group enable/color change
+  }
 }
 
 // Rebuild the key -> [action] reverse-lookup whenever a relevant setting changes
@@ -1658,15 +1921,9 @@ async function addElementEnv() {
     e.stopPropagation();
     const act = btn.getAttribute("data-mtt-action");
     if (act === "copy-target" && lastTooltipData?.targetText) {
-      navigator.clipboard?.writeText(lastTooltipData.targetText);
-      const prev = btn.textContent;
-      btn.textContent = "✓";
-      setTimeout(() => { btn.textContent = prev; }, 1000);
+      copyFromButton(btn, lastTooltipData.targetText);
     } else if (act === "copy-source" && lastTooltipData?.sourceText) {
-      navigator.clipboard?.writeText(lastTooltipData.sourceText);
-      const prev = btn.textContent;
-      btn.textContent = "✓";
-      setTimeout(() => { btn.textContent = prev; }, 1000);
+      copyFromButton(btn, lastTooltipData.sourceText);
     } else if (act === "speak" && lastTooltipData) {
       handleTTS(
         lastTooltipData.sourceText,
@@ -1682,6 +1939,19 @@ async function addElementEnv() {
       hideTooltip(true);
     }
   });
+}
+
+async function copyFromButton(btn, text) {
+  if (btn.dataset.mttResult) {
+    return;
+  }
+  btn.dataset.mttResult = "1";
+  const prev = btn.textContent;
+  btn.textContent = (await TextUtil.copyTextToClipboard(text)) ? "✓" : "✕";
+  setTimeout(() => {
+    btn.textContent = prev;
+    delete btn.dataset.mttResult;
+  }, 1000);
 }
 
 function applyStyleSetting() {
@@ -1715,7 +1985,6 @@ function applyStyleSetting() {
   var containerPosCss = isTopRight
     ? `top: 12px !important; right: 12px !important; left: auto !important; width: auto !important; margin: 0 !important;`
     : `left: 0 !important; top: 0 !important; width: 1000px !important; margin: 0px !important; margin-left: -500px !important;`;
-  var rtlDirection = getRtlDir(setting["translateTarget"]);
   // user font prepended to the family stack (#86). Quote named fonts (may contain
   // spaces) but leave CSS generic families (sans-serif, ...) unquoted so they work.
   var customFont = setting["tooltipFontFamily"];
@@ -1759,7 +2028,6 @@ function applyStyleSetting() {
       opacity: 1.0; /* Adjusted opacity for transparency */
     }
     .tippy-box[data-theme~="ocr"]{
-      max-width: $1000px  !important;
       backdrop-filter: blur(${setting["tooltipBackgroundBlur"]}px) !important;
       background-color: ${setting["tooltipBackgroundColor"]} !important;
       border: 1px solid ${setting["tooltipBorderColor"]}; 
@@ -1767,7 +2035,6 @@ function applyStyleSetting() {
       opacity: 1.0; /* Adjusted opacity for transparency */
     }
     .tippy-box[data-theme~="transparent"] {
-      max-width: $1000px  !important;
       backdrop-filter: blur(${setting["tooltipBackgroundBlur"]}px) !important;
       background-color: ${setting["tooltipBackgroundColor"]} !important;
       border: 1px solid ${setting["tooltipBorderColor"]}; 
@@ -1861,7 +2128,9 @@ function applyStyleSetting() {
     .caption-visual-line{
       display: flex  !important;
       align-items: stretch  !important;
-      direction: ${rtlDirection}
+    }
+    .caption-visual-line, .ytp-caption-segment {
+      unicode-bidi: plaintext !important; /* each line follows its own language */
     }
     .captions-text .caption-visual-line:first-of-type:after {
       content: '⣿⣿';
@@ -1897,8 +2166,13 @@ function applyStyleSetting() {
 
 // url check and element env===============================================================
 
-function detectPDF() {
-  if (setting["detectPDF"] == "true" && util.isPDF()) {
+async function detectPDF() {
+  if (
+    setting["detectPDF"] == "true" &&
+    util.isPDF() &&
+    (await isPdfReadable()) &&
+    !signal.aborted
+  ) {
     openPdfIframe(window.location.href);
     // Register AFTER openPdfIframe: it rewrites the document (document.open),
     // which can drop listeners; adding it now keeps the wrapper window able to
@@ -1908,6 +2182,35 @@ function detectPDF() {
     return true;
   }
   return false;
+}
+
+// our viewer downloads the file again, which a one-time link or the result of a
+// POST does not allow. Leave those to the browser's own viewer.
+async function isPdfReadable() {
+  if (!/^https?:/.test(window.location.href)) {
+    return true;
+  }
+  var request = new AbortController();
+  try {
+    var res = await fetch(window.location.href, { signal: request.signal });
+    if (!res.ok) {
+      return false;
+    }
+    var reader = res.body.getReader();
+    var head = "";
+    while (head.length < 1024) {
+      var { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      head += String.fromCharCode(...value.subarray(0, 1024));
+    }
+    return head.slice(0, 1024).includes("%PDF-");
+  } catch (error) {
+    return false;
+  } finally {
+    request.abort();
+  }
 }
 
 async function openPdfIframeBlob() {
@@ -1959,13 +2262,26 @@ async function interceptGoogleDocKeyEvent() {
         bubbles: true,
         cancelable: false,
       });
-      evt.key = e?.key;
-      evt.code = e?.code;
-      evt.ctrlKey = e?.ctrlKey;
-      window.dispatchEvent(evt);
+      relayKeyInfo(evt, e);
       document.dispatchEvent(evt);
-    });
+    }, { signal });
   });
+}
+
+// the page can't see these: they live on our side of the event only
+function relayKeyInfo(evt, e) {
+  evt.isMttRelay = true;
+  for (var name of [
+    "key",
+    "code",
+    "ctrlKey",
+    "shiftKey",
+    "altKey",
+    "metaKey",
+    "repeat",
+  ]) {
+    evt[name] = e?.[name];
+  }
 }
 
 function injectGoogleDocAnnotation() {
@@ -2034,16 +2350,12 @@ function bindBookFusionIframe() {
         evt.clientY = e.clientY * scaleY + clRect.top;
         evt.iframeX = e.clientX;
         evt.iframeY = e.clientY;
-        window.dispatchEvent(evt);
         document.dispatchEvent(evt);
       }, { signal });
       ["keydown", "keyup"].forEach((eventName) => {
         win.addEventListener(eventName, (e) => {
           const evt = new CustomEvent(eventName, { bubbles: true, cancelable: false });
-          evt.key = e?.key;
-          evt.code = e?.code;
-          evt.ctrlKey = e?.ctrlKey;
-          window.dispatchEvent(evt);
+          relayKeyInfo(evt, e);
           document.dispatchEvent(evt);
         }, { signal });
       });
@@ -2062,12 +2374,27 @@ function checkVideo() {
 //destruction ===================================
 function loadDestructor() {
   // Unload previous content script if needed
-  window.dispatchEvent(new CustomEvent(destructionEvent)); //call destructor to remove script
-  addEventHandler(destructionEvent, destructor); //add destructor listener for later remove
+  var evt = new CustomEvent(destructionEvent);
+  evt.isMttRelay = true;
+  window.dispatchEvent(evt); //call destructor to remove script
+  window.addEventListener(destructionEvent, destructor, {
+    capture: true,
+    signal,
+  }); //add destructor listener for later remove
 }
 
-function destructor() {
+function destructor(e) {
+  // a page can send this too. Ours comes from this same script world, or, after
+  // an extension update, finds this script cut off from the extension.
+  if (!e.isMttRelay && util.isExtensionOnline()) {
+    return;
+  }
   resetTooltipStatus();
+  if (isAutoReaderRunning) {
+    isStopAutoReaderOn = true;
+    hideAutoReaderBar();
+  }
+  cleanupPageTranslate();
   removePrevElement(); //remove element
   cleanupSavedWordHighlight(); //disconnect highlight observer + unwrap highlights
   controller.abort(); //clear all event Listener by controller signal
@@ -2075,16 +2402,26 @@ function destructor() {
 
 function addEventHandler(eventName, callbackFunc, capture = true) {
   //record event for later event signal kill
-  return window.addEventListener(eventName, callbackFunc, {
-    capture: capture,
-    signal,
-  });
+  return window.addEventListener(
+    eventName,
+    (e) => {
+      if (!isSiteExcluded) {
+        callbackFunc(e);
+      }
+    },
+    {
+      capture: capture,
+      signal,
+    }
+  );
 }
 
 function removePrevElement() {
   $("#mttstyle").remove();
   $("#mttstyleSubtitle").remove();
   tooltip?.destroy();
+  cancelRemoveTooltipContainer();
+  tooltipContainer?.remove();
 }
 
 // speech recognition ====================================================

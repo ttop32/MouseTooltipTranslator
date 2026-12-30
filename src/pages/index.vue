@@ -136,7 +136,8 @@
             <!-- searchable autocomplete for large non-numeric dropdowns (languages, voices, engines) -->
             <v-autocomplete
               v-if="(!option.optionType || option.optionType == 'multipleSelect') && isSearchableSelect(option)"
-              v-model="setting[optionName]"
+              :model-value="setting[optionName]"
+              @update:model-value="$event != null && updateSetting(optionName, $event)"
               :items="wrapTitleValueJson(option.optionList, optionName)"
               :label="option.description"
               :multiple="option.optionType == 'multipleSelect'"
@@ -152,7 +153,8 @@
             <!-- standard select for compact or numeric dropdowns -->
             <v-select
               v-else-if="!option.optionType || option.optionType == 'multipleSelect'"
-              v-model="setting[optionName]"
+              :model-value="setting[optionName]"
+              @update:model-value="$event != null && updateSetting(optionName, $event)"
               :items="wrapTitleValueJson(option.optionList, optionName)"
               :label="option.description"
               :multiple="option.optionType == 'multipleSelect'"
@@ -243,6 +245,8 @@
               variant="underlined"
               class="compact-input"
               hide-details="auto"
+              :hint="option.hintWhen?.(setting) || ''"
+              persistent-hint
             />
 
             <!-- LLM model selector with fetch button -->
@@ -287,7 +291,7 @@
             </v-lazy>
             <div class="right-space">
               <div v-if="!isDefaultSetting(optionName)">
-                <v-icon @click="setting[optionName] = defaultSettings[optionName]" class="reset-icon">mdi-restore</v-icon>
+                <v-icon @click="updateSetting(optionName, defaultSettings[optionName])" class="reset-icon">mdi-restore</v-icon>
               </div>
             </div>
           </div>
@@ -417,6 +421,7 @@ import { requestTranslate } from "/src/util";
 
 import { mapState } from "pinia";
 import { useSettingStore } from "/src/stores/setting.js";
+import { useAlertStore } from "/src/stores/alert.js";
 
 function convertOptionI18n(option, isLangOption) {
   const uiLang = i18n.getUiLangCode();
@@ -618,6 +623,7 @@ export default {
   },
   computed: {
     ...mapState(useSettingStore, ["setting", "waitSettingLoad"]),
+    ...mapState(useAlertStore, ["showPopup"]),
     navLayout() {
       return this.setting?.uiNavLayout || "wrap";
     },
@@ -646,7 +652,6 @@ export default {
       handler(newSetting, oldSetting) {
         // use wrapper to detect new old comparable
         this.checkSettingLangPriority(newSetting, oldSetting);
-        this.applyLlmProviderPreset(newSetting, oldSetting);
         // UI language is applied at startup, so reload to re-localize (#76).
         // Small delay lets the setting persist before the reload.
         if (
@@ -705,17 +710,27 @@ export default {
     async getCurrentTabUrl() {
       const tabs1 = await browser.tabs.query({ active: true, currentWindow: true });
       const currentTab = tabs1[0];
-      const urlObj = new URL(currentTab.url);
-      return urlObj.hostname;
+      return /^https?:/.test(currentTab?.url)
+        ? new URL(currentTab.url).hostname
+        : "";
     },
     async excludeCurrentWebsiteOnclickFunc() {
-      const url = await this.getCurrentTabUrl();
-      this.appendSettingOnSettingList("websiteExcludeList", url);
-      
+      await this.appendCurrentWebsite("websiteExcludeList");
     },
     async includeWhitelistCurrentWebsiteOnclickFunc() {
+      await this.appendCurrentWebsite("websiteWhiteList");
+    },
+    async appendCurrentWebsite(settingName) {
       const url = await this.getCurrentTabUrl();
-      this.appendSettingOnSettingList("websiteWhiteList", url);
+      if (!url) {
+        this.showPopup(
+          i18n.getMessage("Current_Site_Unavailable_Title") || "Not a website",
+          i18n.getMessage("Current_Site_Unavailable") ||
+            "Open this menu from the toolbar icon while viewing the website."
+        );
+        return;
+      }
+      this.appendSettingOnSettingList(settingName, url);
     },
     async appendSettingOnSettingList(settingName, value) {
       if (this.setting[settingName].includes(value)) {
@@ -1017,17 +1032,24 @@ export default {
       this.llmFetchError = `Failed to fetch LLM models: ${msg}`;
       this.llmFetchErrorShown = true;
     },
-    applyLlmProviderPreset(newSetting, oldSetting) {
-      const provider = newSetting.llmProvider;
-      if (!provider || oldSetting.llmProvider == null) return;
-      if (provider === oldSetting.llmProvider) return;
+    updateSetting(optionName, value) {
+      if (value == null) {
+        value = "default";
+      }
+      if (optionName === "llmProvider") {
+        this.applyLlmProviderPreset(value, this.setting.llmProvider);
+      }
+      this.setting[optionName] = value;
+    },
+    // an imported or synced provider already comes with its endpoint, key and model
+    applyLlmProviderPreset(provider, prevProvider) {
+      if (!provider || !prevProvider || provider === prevProvider) return;
 
-      const prevProvider = oldSetting.llmProvider;
       const savedMap = { ...(this.setting.llmProviderSettings || {}) };
       savedMap[prevProvider] = {
-        apiEndpoint: oldSetting.llmApiEndpoint || "",
-        apiKey: oldSetting.llmApiKey || "",
-        model: oldSetting.llmModel || "",
+        apiEndpoint: this.setting.llmApiEndpoint || "",
+        apiKey: this.setting.llmApiKey || "",
+        model: this.setting.llmModel || "",
       };
       this.setting.llmProviderSettings = savedMap;
 
