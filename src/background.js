@@ -100,6 +100,9 @@ function addMessageListener() {
           console.log("captureVisibleTab error:", err);
           sendResponse({ dataUrl: "" });
         }
+      } else if (request.type === "startRegionOcr") {
+        await browser.tabs.sendMessage(sender.tab.id, request, { frameId: 0 });
+        sendResponse({});
       } else if (request.type === "openSidePanel") {
         try {
           const tabs = await browser.tabs.query({

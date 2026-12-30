@@ -123,6 +123,11 @@ export function startRegionOcr(setting) {
   ensureStyles();
   closeRegionOcrResult();
   isSelecting = true;
+  // take the focus back from an iframe so Esc reaches this frame
+  if (document.activeElement?.tagName === "IFRAME") {
+    document.activeElement.blur();
+  }
+  window.focus();
 
   const overlay = document.createElement("div");
   overlay.id = OVERLAY_ID;

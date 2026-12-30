@@ -99,21 +99,50 @@ function isInsideSkippedContainer(el) {
   return false;
 }
 
+function isInline(node) {
+  if (node.nodeType !== Node.ELEMENT_NODE) return true;
+  const display = getComputedStyle(node).display;
+  return (
+    /^(inline|ruby|contents)/.test(display) &&
+    !node.querySelector(`div, ${BLOCK_SELECTOR}`)
+  );
+}
+
+// One item per run of inline siblings, so text next to a nested list or placed
+// directly in a div is translated too. The translation goes after `end`.
 function collectBilingualBlocks() {
-  if (!document.body) return [];
-  const candidates = Array.from(document.body.querySelectorAll(BLOCK_SELECTOR));
   const blocks = [];
-  for (const el of candidates) {
-    if (blocks.length >= MAX_TEXT_NODES) break;
-    if (isInsideSkippedContainer(el)) continue;
-    if (el.querySelector(`.${BILINGUAL_CLASS}`)) continue;
-    // Skip outer blocks that wrap inner block candidates so we don't duplicate
-    if (el.querySelector(BLOCK_SELECTOR)) continue;
-    const text = (el.innerText || "").replace(/\s+/g, " ").trim();
-    if (!text || text.length < 2) continue;
+  const seen = new Set();
+  for (const node of collectTextNodes()) {
+    if (node.parentElement.closest("button, [role='button'], option")) continue;
+    let top = node;
+    while (top.parentElement !== document.body && isInline(top.parentElement)) {
+      top = top.parentElement;
+    }
+    if (seen.has(top)) continue;
+    if (top.parentElement.checkVisibility?.() === false) continue;
+
+    let start = top;
+    let end = top;
+    while (start.previousSibling && isInline(start.previousSibling)) {
+      start = start.previousSibling;
+      seen.add(start);
+    }
+    while (end.nextSibling && isInline(end.nextSibling)) {
+      end = end.nextSibling;
+      seen.add(end);
+    }
+
+    const range = document.createRange();
+    range.setStartBefore(start);
+    range.setEndAfter(end);
+    const content = range.cloneContents();
+    content.querySelectorAll("script, style, noscript").forEach((el) => el.remove());
+    content.querySelectorAll("br").forEach((el) => el.replaceWith(" "));
+    const text = content.textContent.replace(/\s+/g, " ").trim();
     // Skip pure numbers/punctuation
-    if (!/[\p{L}]/u.test(text)) continue;
-    blocks.push({ el, text });
+    if (text.length < 2 || !/[\p{L}]/u.test(text)) continue;
+    blocks.push({ end, text });
   }
   return blocks;
 }
@@ -236,17 +265,13 @@ async function translatePage(setting) {
 
   if (mode === "bilingual") {
     ensureBilingualStyle();
-    const blocks = collectBilingualBlocks();
-    if (blocks.length > 0) {
-      await runBatchedItems(
-        blocks,
-        (item) => item.text,
-        (item, translated) => insertBilingualBlock(item.el, translated, targetLang),
-        targetLang
-      );
-      return;
-    }
-    // Fallback to text nodes if the page has no standard semantic blocks
+    await runBatchedItems(
+      collectBilingualBlocks(),
+      (item) => item.text,
+      (item, translated) => insertBilingualBlock(item, translated, targetLang),
+      targetLang
+    );
+    return;
   }
 
   const nodes = collectTextNodes();
@@ -344,11 +369,10 @@ async function runWithWindow(items, windowSize, fn) {
   }
 }
 
-function insertBilingualBlock(el, translated, targetLang) {
-  if (!el?.isConnected || !translated || !translated.trim()) return;
+function insertBilingualBlock({ end, text }, translated, targetLang) {
+  if (!end.isConnected || !translated || !translated.trim()) return;
   // Avoid duplicating if the translated text is identical to original
-  const originalNorm = (el.innerText || "").replace(/\s+/g, " ").trim();
-  if (originalNorm.toLowerCase() === translated.trim().toLowerCase()) return;
+  if (text.toLowerCase() === translated.trim().toLowerCase()) return;
 
   const span = document.createElement("span");
   span.className = `${BILINGUAL_CLASS} notranslate`;
@@ -357,7 +381,7 @@ function insertBilingualBlock(el, translated, targetLang) {
   span.setAttribute("contenteditable", "false");
   span.setAttribute("dir", getRtlDir(targetLang));
   span.textContent = translated.trim();
-  el.appendChild(span);
+  end.after(span);
 }
 
 function replaceText(node, translated) {

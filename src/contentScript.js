@@ -882,7 +882,9 @@ function handleKeydown(e) {
   for (const item of comboBindings) {
     if (matchShortcutEvent(item.binding, e)) {
       e.preventDefault();
-      dispatchAction(item.action);
+      if (!e.repeat) {
+        dispatchAction(item.action);
+      }
       return;
     }
   }
@@ -1013,7 +1015,12 @@ function dispatchAction(action) {
       togglePageTranslate(setting);
       break;
     case "keyDownRegionOCR":
-      startRegionOcr(setting);
+      // the capture covers the whole tab, so select on the top frame
+      if (window === window.top) {
+        startRegionOcr(setting);
+      } else {
+        util.sendMessage({ type: "startRegionOcr" });
+      }
       break;
     case "keyToggleEnable": // master on/off for mouseover/select tooltip + TTS (#126)
       extensionDisabled = !extensionDisabled;
@@ -1420,6 +1427,14 @@ function addMsgListener() {
     TextUtil.copyTextToClipboard(message.text);
   });
   util.addMessageListener("killAutoReaderTabs", killAutoReader);
+  util.addMessageListener("startRegionOcr", () => startRegionOcr(setting));
+  // every frame gets this; only the one holding a selection answers
+  browser.runtime.onMessage.addListener((message) => {
+    var text = message.type == "getSelectionText" && getSelectionText();
+    if (text) {
+      return Promise.resolve({ text });
+    }
+  });
 }
 
 function checkExcludeUrl() {
