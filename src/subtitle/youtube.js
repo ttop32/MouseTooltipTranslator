@@ -32,6 +32,8 @@ export default class Youtube extends BaseVideo {
 
   static isSubtitleRequestFailed = false;
   static useManualIntercept = true; //interceptor start manually
+  static activeVideoId = ""; //video whose caption is being set
+  static activateCount = 0;
 
   // auto start message listener for inject script
   static #injectScriptConstructor = (() => {
@@ -45,6 +47,9 @@ export default class Youtube extends BaseVideo {
 
   static async activateCaption(url) {
     // async function activateCaption(url = window.location.href) {
+    // a newer navigation makes every pending activation stale
+    var activateId = ++this.activateCount;
+    var isStale = () => activateId != this.activateCount;
     // skip if user caption off, is shorts skip
     if (
       this.setting["subtitleButtonToggle"] == "false" ||
@@ -52,21 +57,32 @@ export default class Youtube extends BaseVideo {
     ) {
       return;
     }
+    this.activeVideoId = this.getVideoId(url);
+    //wait until the player moved on to this video, not just any loaded video
+    await this.waitUntil(() => isStale() || this.checkPlayerReady());
+    if (isStale()) return;
     //get video lang
     var { lang, tlang } = await this.guessVideoLang(url);
+    if (isStale()) return;
     //turn on caption
-    await this.waitPlayerReady(); //wait player load
     this.killInterceptDebounce(); // end caption intercept
     await this.interceptCaption(); // start caption intercept
     this.loadCaption(); // turn on caption for embed video
     this.setPlayerCaption(lang, tlang); //turn on caption on specified lang
     await this.waitRandom(4000, 5000);
+    if (isStale()) return;
     this.reloadCaption(); //reset previous caption immediately
   }
 
   // player control advance================================
   static getPlayerApi() {
-    return $(this.playerApiSelector);
+    // the page can hold several players (main, shorts, hover preview)
+    return $(this.playerApiSelector).filter(
+      (index, ele) => ele.getVideoData?.()?.video_id == this.activeVideoId
+    );
+  }
+  static checkPlayerReady() {
+    return this.getPlayerApi().find("video").get(0)?.readyState >= 3;
   }
   static reloadCaption() {
     this.getPlayerApi().each((index, ele) => {
@@ -424,7 +440,8 @@ export default class Youtube extends BaseVideo {
     return this.getUrlParam(url)?.["v"] || this.getUrlParam(url)?.[2]; //2 for shorts and embed
   }
   static guessSubtitleLang(url, subtitle) {
-    return this.getUrlParam(url)?.["lang"];
+    var param = this.getUrlParam(url);
+    return param?.["tlang"] || param?.["lang"];
   }
 
   static async guessVideoLang(url) {
@@ -442,7 +459,16 @@ export default class Youtube extends BaseVideo {
     var audioAsr = captionAsr?.filter((sub) =>
       audioTrack?.captionTrackIndices?.includes(captionMeta.indexOf(sub))
     );
-    var lang = (audioAsr?.[0] || captionAsr?.[0])?.languageCode;
+    // no auto-generated track: only pick a language the video really has
+    var manualCaption =
+      captionMeta?.find((sub) => isSameLanguage(sub.languageCode, "en")) ||
+      captionMeta?.find(
+        (sub) =>
+          !isSameLanguage(sub.languageCode, this.setting["translateTarget"])
+      ) ||
+      captionMeta?.[0];
+    var lang = (audioAsr?.[0] || captionAsr?.[0] || manualCaption)
+      ?.languageCode;
     // get target lang if targetsinglesub setting
     if (this.setting["detectSubtitle"] == "targetsinglesub") {
       // youtube labels its tracks with the base code (pt), so an exact match
@@ -464,6 +490,13 @@ export default class Youtube extends BaseVideo {
   static getYoutubeMetaDataCached = memoize(this.getYoutubeMetaData);
 
   static async getYoutubeMetaData(videoId) {
+    // the player already holds the metadata of the video it is showing
+    for (var player of $(this.playerApiSelector).get()) {
+      var response = player.getPlayerResponse?.();
+      if (response?.videoDetails?.videoId == videoId && response?.captions) {
+        return response;
+      }
+    }
     // use global variable
     if (window?.ytInitialPlayerResponse?.videoDetails?.videoId == videoId) {
       return window.ytInitialPlayerResponse;

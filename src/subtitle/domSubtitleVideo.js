@@ -118,7 +118,7 @@ export default class DOMSubtitleVideo extends BaseVideo {
     }
 
     const isDual = mode === "dualsub";
-    const cached = this.cache.get(text);
+    const cached = this.cache.get(this.getCacheKey(text));
     if (cached) {
       this.applyTranslation(el, text, cached, isDual);
       return;
@@ -128,9 +128,14 @@ export default class DOMSubtitleVideo extends BaseVideo {
     this.fetchAndApply(el, text, isDual);
   }
 
+  static getCacheKey(text) {
+    return `${this.setting["translateTarget"]}|${text}`;
+  }
+
   static async fetchAndApply(el, text, isDual) {
     const sourceLang = this.setting["translateSource"];
     const targetLang = this.setting["translateTarget"];
+    const cacheKey = this.getCacheKey(text);
     try {
       const result = await translate(
         { text, sourceLang, targetLang, reverseLang: this.setting["translateReverseTarget"] },
@@ -138,7 +143,7 @@ export default class DOMSubtitleVideo extends BaseVideo {
       );
       if (this.lastText !== text) return;
       const translated = result?.targetText || text;
-      this.cache.set(text, translated);
+      this.cache.set(cacheKey, translated);
       this.applyTranslation(el, text, translated, isDual);
     } catch (error) {
       if (this.lastText === text) {

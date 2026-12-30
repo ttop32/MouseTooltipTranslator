@@ -116,13 +116,14 @@ export default class Netflix extends BaseVideo {
       // answers the player with the original subtitle instead of hanging it
       var xml = null;
       try {
+        // read before the fetch: the player may switch track or video meanwhile
+        var sourceLang = this.getCurrentSubtitleLang();
+        var videoId = this.getVideoId();
         //get source lang sub
         var response = await this.requestSubtitle(request.url);
-        var sourceLang = this.getCurrentSubtitleLang();
         var targetLang = this.getPreferredTargetLang();
-        var videoId = this.getVideoId();
         xml = await response.text();
-        var sub1 = this.parseSubtitle(xml, videoId);
+        var sub1 = this.parseSubtitle(xml, videoId, sourceLang);
         // 단일 자막은 원본 xml 그대로 반환 → ruby/br/nested span 구조 100% 보존
         var xmlRes = xml;
 
@@ -244,7 +245,7 @@ export default class Netflix extends BaseVideo {
     }
     return clone.textContent;
   }
-  static parseSubtitle(sub, videoId) {
+  static parseSubtitle(sub, videoId, lang) {
     const concatSubtitles = [];
     const parser = new DOMParser();
     const xmlDoc = parser.parseFromString(sub, "text/xml");
@@ -253,7 +254,6 @@ export default class Netflix extends BaseVideo {
     const clonedPs = Array.from(xmlDoc.getElementsByTagName("p")).map((p) =>
       p.cloneNode(true)
     );
-    var lang = this.getCurrentSubtitleLang();
 
     // clone 안의 region/style 참조도 lang suffix로 갱신해서 renamed ID와 매치
     const suffixRef = (el, attr) => {
