@@ -689,6 +689,27 @@
 	"Translating": {
 		"message": "Translating"
 	},
+	"Stop": {
+		"message": "Stop"
+	},
+	"Retry": {
+		"message": "Retry"
+	},
+	"Not_translated": {
+		"message": "Not translated"
+	},
+	"Saved": {
+		"message": "Saved"
+	},
+	"Already_saved": {
+		"message": "Already saved"
+	},
+	"Voice_language": {
+		"message": "Voice language"
+	},
+	"Listen": {
+		"message": "Listen"
+	},
 	"Translate_this_page": {
 		"message": "Translate this page"
 	},

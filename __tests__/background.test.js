@@ -217,10 +217,10 @@ test("the last translation survives a worker restart", async () => {
   });
   mockBrowser.contextMenus.onClicked.listeners[0]({ menuItemId: "copy" });
   await tick();
-  expect(mockBrowser.tabs.sendMessage.mock.calls[0][1]).toEqual({
-    type: "CopyRequest",
-    text: "t:apple",
-  });
+  expect(mockBrowser.tabs.sendMessage.mock.calls.map((call) => call[1])).toEqual([
+    { type: "wordSaved", text: "apple", isUpdated: false },
+    { type: "CopyRequest", text: "t:apple" },
+  ]);
 });
 
 test("nothing translated yet: no empty record", async () => {
@@ -244,4 +244,19 @@ test("only the speaking or active tab stops reading and clears the menu", async 
   update(1, { status: "loading" }, { active: true });
   expect(mockTTS.stopTTS).toHaveBeenCalledTimes(1);
   expect(mockBrowser.contextMenus.removeAll).toHaveBeenCalledTimes(1);
+});
+
+test("a word saved again keeps one record and its flashcard progress", async () => {
+  const card = { sourceText: "apple", groupId: 2, type: "reviewCard", interval: "4d" };
+  const other = { sourceText: "pear", groupId: 2 };
+  const local = { historyList: [other, card] };
+  start({ local });
+  await record("apple", "mouseover");
+  await send({ type: "saveTranslation", data: { groupId: 2 } });
+  expect(local.historyList.map((h) => h.sourceText)).toEqual(["apple", "pear"]);
+  expect(local.historyList[0]).toMatchObject({
+    type: "reviewCard",
+    interval: "4d",
+    targetText: "t:apple",
+  });
 });

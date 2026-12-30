@@ -52,6 +52,8 @@ export default class localLlm extends BaseTranslator {
       sourceLang && sourceLang !== "auto"
         ? `Translate from ${langName(sourceLang)} to ${target}.`
         : `Translate to ${target}.`;
+    // lines are matched with their originals afterwards
+    const lineRule = text.includes("\n") ? " Keep every line on its own line." : "";
 
     return await this.requestChat(settings, model, [
       {
@@ -61,7 +63,7 @@ export default class localLlm extends BaseTranslator {
       },
       {
         role: "user",
-        content: `${instruction}\n<text>\n${text}\n</text>`,
+        content: `${instruction}${lineRule}\n<text>\n${text}\n</text>`,
       },
     ]);
   }

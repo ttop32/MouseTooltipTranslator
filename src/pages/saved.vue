@@ -245,6 +245,7 @@
 import { mapState } from "pinia";
 import * as i18n from "/src/util/i18n.js";
 import { useAlertStore } from "/src/stores/alert.js";
+import _util from "/src/util/lodash_util.js";
 import { useSettingStore } from "/src/stores/setting.js";
 import { settingDict } from "/src/util/setting_default.js";
 import {
@@ -638,11 +639,33 @@ export default {
         })
         .filter((r) => r.sourceText);
 
-      // respect the same cap as auto-records (drop oldest beyond MAX_SAVED)
-      this.setting["historyList"] = [...records, ...this.savedList].slice(
-        0,
-        MAX_SAVED
+      // a word that is already saved is updated and keeps its flashcard progress
+      const wordByKey = new Map(
+        this.savedList.map((item) => [_util.getWordKey(item), item])
       );
+      const imported = new Map();
+      for (const record of records) {
+        const key = _util.getWordKey(record);
+        const saved = wordByKey.get(key);
+        imported.set(
+          key,
+          saved
+            ? {
+                ...saved,
+                targetText: record.targetText || saved.targetText,
+                dict: record.dict || saved.dict,
+              }
+            : record
+        );
+      }
+      // respect the same cap as auto-records (drop oldest beyond MAX_SAVED)
+      this.setting["historyList"] = [
+        ...imported.values(),
+        ...this.savedList.filter(
+          (item) => wordByKey.get(_util.getWordKey(item)) !== item ||
+            !imported.has(_util.getWordKey(item))
+        ),
+      ].slice(0, MAX_SAVED);
     },
     // only the words on the board: the chosen group and search
     downloadAnki() {

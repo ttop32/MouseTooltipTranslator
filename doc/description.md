@@ -41,8 +41,13 @@ English, Russian, Japanese, Chinese and so on
   - Image OCR now translates with the chosen translator. Engines other than Google and Bing were silently replaced by Google
   - Fix the side panel showing a translation error as if it were the translation
   - Add "Translate this page" and "Pause on this page" buttons to the popup
+  - Page translation starts with the text on the screen, also translates text added later, and shows its progress with stop and retry buttons
+  - Image translations fit their speech balloon, no longer overlap, and have a solid background
+  - PaddleOCR translates all the text of an image together, so the translator sees the context
   - Image OCR says when it is reading and when it finds no text
+  - Show a message when a word is saved, add a save button to the pinned tooltip, and keep one record per word with its flashcard progress
   - Add a search box and an Anki export to Saved Words
+  - Add a search box to the settings, and show one language at a time in the Voice tab
   - Dual subtitles follow the font color set in YouTube
   - Fix Netflix dual subtitles not appearing on plans that load subtitles from a different address
   - Fix saved words disappearing when a word was saved while the word list was open, and settings being lost or overwritten when several pages were open

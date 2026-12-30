@@ -250,22 +250,31 @@ function insertHistory(actionType, groupId) {
   }
   var historyList = setting["historyList"] || [];
   var prevRecord = historyList[0];
+  var wordKey = _util.getWordKey(newRecord);
+  var savedRecord = historyList.find(
+    (record) => _util.getWordKey(record) === wordKey
+  );
 
-  //skip if same prev
-  if (
-    _util.getRecordID(newRecord) == _util.getRecordID(prevRecord) &&
-    newRecord.groupId === prevRecord.groupId
-  ) {
-    return;
-  }
   // while a selection is being extended keep only the final one
   if (isExtendedSelection(newRecord, prevRecord)) {
     historyList = historyList.slice(1);
+  }
+  // a word saved again moves to the top and keeps its flashcard progress
+  if (savedRecord) {
+    historyList = historyList.filter((record) => record !== savedRecord);
+    newRecord = { ...savedRecord, ...newRecord };
   }
 
   // save, remove when too many list
   setting["historyList"] = [newRecord, ...historyList].slice(0, MAX_HISTORY);
   setting.save();
+  if (isExplicit) {
+    util.sendMessageToCurrentTab({
+      type: "wordSaved",
+      text: newRecord.sourceText,
+      isUpdated: Boolean(savedRecord),
+    });
+  }
 }
 
 function isExtendedSelection(newRecord, prevRecord) {

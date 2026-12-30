@@ -18,6 +18,11 @@ export default class _util {
         ]);
     }
 
+    // one word is kept once per group and translation language
+    static getWordKey({ groupId, sourceText, targetLang }) {
+        return JSON.stringify([groupId ?? 1, sourceText?.trim(), targetLang]);
+    }
+
     static getRecordID(record) {
         return JSON.stringify(this.getRecordNoDate(record));
     }

@@ -2,7 +2,8 @@
 var notice;
 var hideTimer;
 
-export function showNotice(text, duration) {
+// actions: [{text, onClick}] shown as buttons
+export function showNotice(text, duration, actions = []) {
   if (!notice) {
     notice = document.createElement("div");
     notice.className = "notranslate";
@@ -19,15 +20,33 @@ export function showNotice(text, duration) {
       background: "rgba(15, 23, 42, 0.9)",
       color: "#fff",
       font: "500 13px/1.4 system-ui, sans-serif",
-      pointerEvents: "none",
     });
     document.documentElement.appendChild(notice);
   }
-  notice.textContent = text;
+  notice.style.pointerEvents = actions.length ? "auto" : "none";
+  notice.replaceChildren(text, ...actions.map(createButton));
   clearTimeout(hideTimer);
   if (duration) {
     hideTimer = setTimeout(hideNotice, duration);
   }
+}
+
+function createButton({ text, onClick }) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = text;
+  Object.assign(button.style, {
+    marginInlineStart: "10px",
+    padding: "2px 8px",
+    border: "none",
+    borderRadius: "6px",
+    background: "rgba(255, 255, 255, 0.18)",
+    color: "#fff",
+    font: "inherit",
+    cursor: "pointer",
+  });
+  button.addEventListener("click", onClick);
+  return button;
 }
 
 export function hideNotice() {

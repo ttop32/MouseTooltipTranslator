@@ -3,8 +3,11 @@
 //
 // Toggle: translate page paragraphs (bilingual mode) or visible text nodes
 // (replace mode); toggle again to cleanly restore the original page.
+// The text nearest to the screen goes first, text added later is picked up too.
 import * as util from "/src/util";
 import { getRtlDir } from "/src/util/lang.js";
+import * as i18n from "/src/util/i18n.js";
+import { showNotice, hideNotice } from "/src/event/notice.js";
 
 const SKIP_TAGS = new Set([
   "SCRIPT",
@@ -25,52 +28,28 @@ const CONTROL_SELECTOR = "button, [role='button'], select, textarea";
 const BILINGUAL_CLASS = "mtt-bilingual-block";
 const BILINGUAL_STYLE_ID = "mtt-bilingual-style";
 
-const MAX_TEXT_NODES = 6000; // stop scanning very large pages
+const MAX_TEXT_NODES = 20000; // stop scanning very large pages
 const MAX_BATCH_BYTES = 700;
 const MAX_REQUESTS = 2000;
-const MAX_DURATION_MS = 120 * 1000;
+const MAX_WORKERS = 3;
+const MAX_TRIES = 3; // for text that keeps changing, such as a counter
 const BATCH_PAUSE_MS = 80;
-const NODE_REQUEST_WINDOW = 4;
+const RESCAN_DELAY_MS = 1000;
 const MAX_CONSECUTIVE_FAILURES = 3;
 
-let isTranslated = false;
-let originals = []; // [{ node, text }] for replace mode revert
-let busy = false;
-let requestCount = 0;
-let consecutiveFailures = 0;
-let aborted = false;
-let cancelled = false;
-let startedAt = 0;
-let batchingUseless = false;
+let current = null; // state of the translated page, null for the original page
 const encoder = new TextEncoder();
 const byteLen = (text) => encoder.encode(text).length;
 
-export async function togglePageTranslate(setting) {
-  if (busy) {
-    cancelled = true;
-    revertPage();
-    return;
-  }
-  busy = true;
-  try {
-    if (isTranslated) {
-      revertPage();
-    } else {
-      await translatePage(setting);
-    }
-  } catch (e) {
-    console.log(e);
-  } finally {
-    busy = false;
-  }
+export function togglePageTranslate(setting) {
+  current ? revertPage() : translatePage(setting);
 }
 
 export function isPageTranslated() {
-  return isTranslated;
+  return Boolean(current);
 }
 
 export function cleanupPageTranslate() {
-  cancelled = true;
   revertPage();
 }
 
@@ -101,7 +80,7 @@ function ensureBilingualStyle() {
 function isInsideSkippedContainer(el) {
   if (!el) return true;
   if (el.isContentEditable) return true;
-  if (el.closest("#mttContainer, #mtt-autoreader-bar, [data-mtt='1']")) {
+  if (el.closest("#mttContainer, #mtt-autoreader-bar, [data-mtt='1'], [data-tippy-root].notranslate")) {
     return true;
   }
   if (el.closest("pre, code, script, style, noscript, svg")) {
@@ -167,7 +146,7 @@ function collectBilingualBlocks() {
     const text = run.map(getVisibleText).join("").replace(/\s+/g, " ").trim();
     // Skip pure numbers/punctuation
     if (text.length < 2 || !/[\p{L}]/u.test(text)) continue;
-    blocks.push({ end: run[run.length - 1], text });
+    blocks.push({ node: run[run.length - 1], text });
   }
   return blocks;
 }
@@ -195,52 +174,195 @@ function collectTextNodes() {
   return nodes;
 }
 
-function canRequest() {
+function translatePage(setting) {
+  const run = {
+    targetLang: setting["translateTarget"],
+    isBilingual: (setting["pageTranslateMode"] || "bilingual") === "bilingual",
+    known: new WeakMap(), // node -> its latest item
+    pending: [],
+    failed: [],
+    changed: [], // items of the replace mode, to restore them
+    total: 0,
+    workers: 0,
+    requestCount: 0,
+    consecutiveFailures: 0,
+    error: "",
+    isStopped: false,
+    isFirstPass: true,
+    batchingUseless: false,
+  };
+  current = run;
+  if (run.isBilingual) {
+    ensureBilingualStyle();
+  }
+  run.observer = new MutationObserver((records) => {
+    if (run.rescanTimer || records.every(isOwnMutation)) return;
+    run.rescanTimer = setTimeout(() => {
+      run.rescanTimer = null;
+      scanPage(run);
+    }, RESCAN_DELAY_MS);
+  });
+  run.observer.observe(document.body, {
+    childList: true,
+    characterData: true,
+    subtree: true,
+  });
+  scanPage(run);
+}
+
+function isOwnMutation({ type, addedNodes, removedNodes }) {
   return (
-    !aborted &&
-    !cancelled &&
-    requestCount < MAX_REQUESTS &&
-    Date.now() - startedAt < MAX_DURATION_MS
+    type === "childList" &&
+    [...addedNodes, ...removedNodes].every((node) => node.dataset?.mtt)
   );
 }
 
-function abortRun(reason) {
-  if (aborted) return;
-  aborted = true;
-  console.log("MouseTooltipTranslator: page translate stopped - " + reason);
+function scanPage(run) {
+  const items = run.isBilingual
+    ? collectBilingualBlocks()
+    : collectTextNodes()
+        .filter((node) => /\p{L}/u.test(node.nodeValue))
+        .map((node) => ({ node, text: node.nodeValue }));
+  for (const item of items) {
+    const prev = run.known.get(item.node);
+    if (
+      prev &&
+      (prev.text === item.text ||
+        prev.translated === item.text ||
+        prev.tries >= MAX_TRIES)
+    ) {
+      continue;
+    }
+    prev?.span?.remove();
+    run.pending = run.pending.filter((other) => other !== prev);
+    run.failed = run.failed.filter((other) => other !== prev);
+    item.tries = (prev?.tries || 0) + 1;
+    item.order = run.total++;
+    run.known.set(item.node, item);
+    run.pending.push(item);
+  }
+  startWorkers(run);
 }
 
-function noteResult(ok, trackConsecutive) {
-  requestCount++;
-  if (!trackConsecutive) return;
-  noteOutcome(ok);
+function startWorkers(run) {
+  while (run.workers < MAX_WORKERS && run.pending.length && canRequest(run)) {
+    run.workers++;
+    work(run)
+      .catch((e) => console.log(e))
+      .finally(() => {
+        run.workers--;
+        if (!run.workers && run === current) finishPass(run);
+      });
+  }
 }
 
-function noteOutcome(ok) {
-  if (ok) {
-    consecutiveFailures = 0;
-    return;
+async function work(run) {
+  while (canRequest(run)) {
+    const batch = takeNearestBatch(run);
+    if (!batch.length) return;
+    showProgress(run);
+    await translateBatch(run, batch);
+    await wait(BATCH_PAUSE_MS);
   }
-  consecutiveFailures++;
-  if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-    abortRun("the translator engine kept failing");
+}
+
+// next items to translate, the ones on the screen first
+function takeNearestBatch(run) {
+  run.pending = run.pending.filter(({ node }) => node.isConnected);
+  const distance = new Map(
+    run.pending.map((item) => {
+      const { node } = item;
+      const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+      const { top, bottom } = el.getBoundingClientRect();
+      return [item, Math.max(0, top - window.innerHeight, -bottom)];
+    })
+  );
+  run.pending.sort((a, b) => distance.get(a) - distance.get(b));
+  let size = 0;
+  let count = 0;
+  for (const { text } of run.pending) {
+    size += byteLen(text);
+    if (count && size > MAX_BATCH_BYTES) break;
+    count++;
   }
+  return run.pending.splice(0, count).sort((a, b) => a.order - b.order);
+}
+
+function showProgress(run) {
+  // later passes are small, a bar for each of them would only flicker
+  if (!run.isFirstPass || run !== current || run.isStopped) return;
+  const label = i18n.getMessage("Translating") || "Translating";
+  showNotice(`${label} ${run.total - run.pending.length}/${run.total}`, 0, [
+    {
+      text: i18n.getMessage("Stop") || "Stop",
+      onClick: () => stopPage(run),
+    },
+  ]);
+}
+
+function finishPass(run) {
+  if (run.isStopped) return;
+  const remain = run.pending.length + run.failed.length;
+  if (remain) {
+    const label = i18n.getMessage("Not_translated") || "Not translated";
+    showNotice(
+      `${label} ${remain}/${run.total}` + (run.error ? ` (${run.error})` : ""),
+      0,
+      [
+        {
+          text: i18n.getMessage("Retry") || "Retry",
+          onClick: () => retryPage(run),
+        },
+        { text: "✕", onClick: hideNotice },
+      ]
+    );
+  } else if (run.isFirstPass) {
+    hideNotice();
+  }
+  run.isFirstPass = false;
+}
+
+function stopPage(run) {
+  run.isStopped = true;
+  stopObserving(run);
+  hideNotice();
+}
+
+function retryPage(run) {
+  run.pending.push(...run.failed);
+  run.failed = [];
+  run.requestCount = 0;
+  run.consecutiveFailures = 0;
+  run.isFirstPass = true;
+  startWorkers(run);
+}
+
+function stopObserving(run) {
+  run.observer.disconnect();
+  clearTimeout(run.rescanTimer);
+}
+
+function canRequest(run) {
+  return (
+    run === current &&
+    !run.isStopped &&
+    run.requestCount < MAX_REQUESTS &&
+    run.consecutiveFailures < MAX_CONSECUTIVE_FAILURES
+  );
 }
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function requestOnce(text, targetLang, trackConsecutive = true) {
-  if (!canRequest()) return null;
-  try {
-    const res = await util.requestTranslate(text, "auto", targetLang, "null");
-    const ok = Boolean(res && !res.isBroken && res.targetText);
-    noteResult(ok, trackConsecutive);
-    return ok ? res : null;
-  } catch (e) {
-    console.log(e);
-    noteResult(false, trackConsecutive);
-    return null;
-  }
+async function requestOnce(run, text) {
+  if (!canRequest(run)) return null;
+  run.requestCount++;
+  const res = await util
+    .requestTranslate(text, "auto", run.targetLang, "null")
+    .catch((e) => console.log(e));
+  const ok = Boolean(res && !res.isBroken && res.targetText);
+  run.consecutiveFailures = ok ? 0 : run.consecutiveFailures + 1;
+  run.error = ok ? "" : res?.targetText || "";
+  return ok ? res.targetText : null;
 }
 
 function splitLongText(text, maxBytes) {
@@ -264,138 +386,57 @@ function splitLongText(text, maxBytes) {
   return pieces;
 }
 
-async function translateLongText(text, targetLang) {
+async function translateText(run, text) {
   let out = "";
   for (const piece of splitLongText(text, MAX_BATCH_BYTES)) {
-    if (!canRequest()) return null;
-    const r = await requestOnce(piece.text, targetLang);
-    if (!r) return null;
-    out += r.targetText + piece.separator;
+    const translated = await requestOnce(run, piece.text);
+    if (!translated) return null;
+    out += translated + piece.separator;
   }
   return out;
 }
 
-async function translatePage(setting) {
-  const targetLang = setting["translateTarget"];
-  const mode = setting["pageTranslateMode"] || "bilingual";
-
-  isTranslated = true;
-  originals = [];
-  requestCount = 0;
-  consecutiveFailures = 0;
-  aborted = false;
-  cancelled = false;
-  batchingUseless = false;
-  startedAt = Date.now();
-
-  if (mode === "bilingual") {
-    ensureBilingualStyle();
-    await runBatchedItems(
-      collectBilingualBlocks(),
-      (item) => item.text,
-      (item, translated) => insertBilingualBlock(item, translated, targetLang),
-      targetLang
-    );
-    return;
+async function translateBatch(run, batch) {
+  if (batch.length > 1 && !run.batchingUseless) {
+    const joined = batch.map(({ text }) => text.replace(/\n/g, " ")).join("\n");
+    const lines = (await requestOnce(run, joined))?.split("\n");
+    if (lines?.length === batch.length) {
+      batch.forEach((item, i) => applyTranslation(run, item, lines[i]));
+      return;
+    }
+    if (lines?.length === 1) {
+      run.batchingUseless = true; // this engine joins the lines
+    }
   }
-
-  const nodes = collectTextNodes();
-  await runBatchedItems(
-    nodes,
-    (node) => node.nodeValue,
-    (node, translated) => replaceText(node, translated),
-    targetLang
-  );
-}
-
-async function runBatchedItems(items, getText, applyTranslation, targetLang) {
-  let batch = [];
-  let len = 0;
-  let stoppedEarly = false;
-
-  for (const item of items) {
-    if (!canRequest()) {
-      stoppedEarly = true;
-      break;
-    }
-    const text = getText(item);
-    const size = byteLen(text);
-    if (len + size > MAX_BATCH_BYTES && batch.length) {
-      await translateBatch(batch, getText, applyTranslation, targetLang);
-      await wait(BATCH_PAUSE_MS);
-      batch = [];
-      len = 0;
-    }
-    if (size > MAX_BATCH_BYTES) {
-      const translated = await translateLongText(text, targetLang);
-      if (translated) applyTranslation(item, translated);
-      await wait(BATCH_PAUSE_MS);
-      continue;
-    }
-    batch.push(item);
-    len += size;
-  }
-
-  if (batch.length) {
-    if (canRequest()) {
-      await translateBatch(batch, getText, applyTranslation, targetLang);
+  for (const item of batch) {
+    const translated = await translateText(run, item.text);
+    if (translated) {
+      applyTranslation(run, item, translated);
     } else {
-      stoppedEarly = true;
+      run.failed.push(item);
     }
-  }
-
-  if (stoppedEarly && !aborted && !cancelled) {
-    console.log(
-      "MouseTooltipTranslator: page translate stopped early (request or time budget); the rest of the page was left untranslated"
-    );
   }
 }
 
-async function translateBatch(group, getText, applyTranslation, targetLang) {
-  let parts = null;
-  if (!batchingUseless || group.length === 1) {
-    const joined = group
-      .map((item) => getText(item).replace(/\n/g, " "))
-      .join("\n");
-    const res = await requestOnce(joined, targetLang);
-    if (res) {
-      const split = res.targetText.split("\n");
-      if (split.length === group.length) {
-        parts = split;
-      } else if (split.length === 1 && group.length > 1) {
-        batchingUseless = true;
-      }
-    }
-  }
-
-  if (parts) {
-    group.forEach((item, i) => applyTranslation(item, parts[i]));
+function applyTranslation(run, item, translated) {
+  const { node, text } = item;
+  if (
+    run !== current ||
+    run.known.get(node) !== item || // the page changed the text meanwhile
+    !node.isConnected ||
+    !translated.trim()
+  ) {
     return;
   }
-
-  await runWithWindow(group, NODE_REQUEST_WINDOW, async (item) => {
-    if (!canRequest()) return false;
-    const r = await requestOnce(getText(item), targetLang, false);
-    if (!r) return false;
-    applyTranslation(item, r.targetText);
-    return true;
-  });
-}
-
-async function runWithWindow(items, windowSize, fn) {
-  for (let i = 0; i < items.length; i += windowSize) {
-    if (!canRequest()) return;
-    const slice = items.slice(i, i + windowSize);
-    const results = await Promise.all(slice.map((item) => fn(item)));
-    if (results.length) {
-      noteOutcome(results.some(Boolean));
-    }
-    await wait(BATCH_PAUSE_MS);
+  if (!run.isBilingual) {
+    if (node.nodeValue !== text) return;
+    // engines trim the text, which would glue it to the inline neighbors
+    item.translated =
+      text.match(/^\s*/)[0] + translated.trim() + text.match(/\s*$/)[0];
+    node.nodeValue = item.translated;
+    run.changed.push(item);
+    return;
   }
-}
-
-function insertBilingualBlock({ end, text }, translated, targetLang) {
-  if (!isTranslated || !end.isConnected || !translated || !translated.trim()) return;
   // Avoid duplicating if the translated text is identical to original
   if (text.toLowerCase() === translated.trim().toLowerCase()) return;
 
@@ -404,28 +445,23 @@ function insertBilingualBlock({ end, text }, translated, targetLang) {
   span.setAttribute("translate", "no");
   span.setAttribute("data-mtt", "1");
   span.setAttribute("contenteditable", "false");
-  span.setAttribute("dir", getRtlDir(targetLang));
+  span.setAttribute("dir", getRtlDir(run.targetLang));
   span.textContent = translated.trim();
-  end.after(span);
-}
-
-function replaceText(node, translated) {
-  if (!isTranslated || !node.isConnected || translated == null) return;
-  const text = node.nodeValue;
-  // engines trim the text, which would glue it to the inline neighbors
-  node.nodeValue =
-    text.match(/^\s*/)[0] + translated.trim() + text.match(/\s*$/)[0];
-  originals.push({ node, text, translated: node.nodeValue });
+  node.after(span);
+  item.span = span;
 }
 
 function revertPage() {
+  const run = current;
+  if (!run) return;
+  current = null;
+  stopObserving(run);
+  hideNotice();
   for (const el of document.querySelectorAll(`.${BILINGUAL_CLASS}`)) {
     el.remove();
   }
-  for (const { node, text, translated } of originals) {
+  for (const { node, text, translated } of run.changed) {
     // keep what the page itself wrote in the meantime
     if (node.nodeValue === translated) node.nodeValue = text;
   }
-  originals = [];
-  isTranslated = false;
 }

@@ -7,6 +7,8 @@ import matchUrl from "match-url-wildcard";
 import delay from "delay";
 import browser from "webextension-polyfill";
 import TextUtil from "/src/util/text_util.js";
+import * as i18n from "/src/util/i18n.js";
+import { showNotice } from "/src/event/notice.js";
 import SettingUtil from "/src/util/setting_util.js";
 import { getRtlDir } from "/src/util/lang.js";
 
@@ -538,6 +540,7 @@ function handleTooltip(text, translatedData, actionType, range) {
           '<button type="button" class="mtt-act-btn" data-mtt-action="copy-target" title="Copy translated text">📋 Copy</button>' +
           '<button type="button" class="mtt-act-btn" data-mtt-action="copy-source" title="Copy original text">📄 Source</button>' +
           '<button type="button" class="mtt-act-btn" data-mtt-action="speak" title="Listen">🔊</button>' +
+          '<button type="button" class="mtt-act-btn" data-mtt-action="save" title="Save">⭐</button>' +
           '<button type="button" class="mtt-act-btn mtt-act-close" data-mtt-action="close" title="Close">✕</button>' +
           "</div>"
       ).get(0)
@@ -1086,6 +1089,13 @@ function addMsgListener() {
       TextUtil.copyTextToClipboard(message.text);
     }
   });
+  util.addMessageListener("wordSaved", ({ text, isUpdated }) => {
+    if (window !== window.top) return;
+    const label = isUpdated
+      ? i18n.getMessage("Already_saved") || "Already saved"
+      : i18n.getMessage("Saved") || "Saved";
+    showNotice(`${label}: ${TextUtil.truncate(text, 40)}`, 2000);
+  });
   util.addMessageListener("toggleEnable", (message) => {
     setExtensionDisabled(!message.enabled);
   });
@@ -1366,6 +1376,8 @@ async function addElementEnv() {
         false,
         false
       );
+    } else if (act === "save") {
+      util.requestSaveTranslation();
     } else if (act === "close") {
       stagedText = null;
       hideTooltip();

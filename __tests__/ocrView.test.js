@@ -7,6 +7,8 @@ const {
   filterDuplicateOcr,
   isSamePlace,
   getConfidence,
+  getFreeOffset,
+  sortReadingOrder,
 } = require("../src/ocr/ocrView.js");
 const box = (text, confidence, x0, y0, x1, y1) => ({
   text,
@@ -33,4 +35,23 @@ test("confidence is weighted by text length", () => {
   const blocks = [{ text: "a", confidence: 0 }, { text: "abc", confidence: 80 }];
   expect(getConfidence({ ocrData: [{ data: { blocks } }] })).toBe(60);
   expect(getConfidence({ ocrData: [] })).toBe(0);
+});
+
+test("manga is read from the right within a row, other text from the left", () => {
+  const list = [
+    box("3", 90, 0, 200, 50, 300),
+    box("2", 90, 0, 20, 50, 120),
+    box("1", 90, 200, 0, 250, 100),
+  ];
+  const read = (isRtl) => sortReadingOrder(list, isRtl).map((b) => b.text).join("");
+  expect(read(true)).toBe("123");
+  expect(read(false)).toBe("213");
+});
+
+test("a translation moves off the ones already shown, but not far away", () => {
+  const at = (x, y) => ({ x, y, width: 100, height: 40 });
+  expect(getFreeOffset(at(0, 0), [])).toBe(0);
+  expect(getFreeOffset(at(0, 0), [at(100, 0)])).toBe(0);
+  expect(getFreeOffset(at(0, 30), [at(50, 0)])).toBe(10);
+  expect(getFreeOffset(at(0, 0), [at(0, 0), at(0, 40), at(0, -40), at(0, 80), at(0, -80)])).toBe(0);
 });

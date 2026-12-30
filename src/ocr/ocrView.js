@@ -18,6 +18,7 @@ var requestTimeout = 1000 * 180;
 var pendingRequests = new Set();
 var overlayCleanups = [];
 var runningRegionOcr = 0;
+const minOcrFontSize = 11;
 const textSimilarityThreshold = 0.8; // Threshold for text similarity
 var textLengthMultiplier = 7; // Multiplier for text length gap filtering
 
@@ -91,7 +92,7 @@ async function runImageOcr(img, lang) {
 
   var res = await requestPaddleOcr(img.src, lang, base64Url);
   if (res) {
-    showOcrData(img, res.ocrData, 1);
+    await showOcrPage(img, res.ocrData, lang);
     return;
   }
 
@@ -317,7 +318,73 @@ async function showOcrData(img, ocrData, ratio) {
   showTooltipBoxes(img, textBoxList);
 }
 
-async function showTooltipBoxes(img, textBoxList) {
+// all the text of the image is translated at once, so the engine sees the context
+async function showOcrPage(img, ocrData, lang) {
+  var isVertical = lang.includes("vert");
+  var textBoxList = sortReadingOrder(getTextBoxList(ocrData), isVertical);
+  textBoxList.forEach((textBox) => adjustTextBoxBbox(textBox, 1));
+  await showTooltipBoxes(
+    img,
+    textBoxList,
+    await translateOcrPage(textBoxList, isVertical ? "" : " ")
+  );
+}
+
+async function translateOcrPage(textBoxList, lineSeparator) {
+  var maxLength = setting["translatorVendor"] === "localLlm" ? 4000 : 700;
+  var results = new Map();
+  var batch = [];
+  var length = 0;
+
+  var translateItems = async () => {
+    var items = batch;
+    batch = [];
+    length = 0;
+    if (items.length < 2) return; // translated on its own later
+    var res = await translateOcrText(items.map(({ line }) => line).join("\n"));
+    var lines = res?.targetText?.split("\n").filter((line) => line.trim());
+    if (res?.isBroken || lines?.length === items.length) {
+      items.forEach(({ textBox }, i) =>
+        results.set(
+          textBox,
+          res.isBroken ? res : { ...res, targetText: lines[i].trim() }
+        )
+      );
+    }
+  };
+
+  for (var textBox of textBoxList) {
+    var line = textBox["text"].trim().replace(/\s*\n\s*/g, lineSeparator);
+    var lineLength = new TextEncoder().encode(line).length;
+    if (length + lineLength > maxLength) {
+      await translateItems();
+    }
+    batch.push({ textBox, line });
+    length += lineLength;
+  }
+  await translateItems();
+  return results;
+}
+
+// top to bottom, boxes at the same height from right to left for manga
+export function sortReadingOrder(textBoxList, isRightToLeft) {
+  var rows = [];
+  for (var textBox of [...textBoxList].sort((a, b) => a.bbox.y0 - b.bbox.y0)) {
+    var { y0, y1 } = textBox.bbox;
+    var first = rows.at(-1)?.[0].bbox;
+    var overlap = first ? Math.min(first.y1, y1) - Math.max(first.y0, y0) : 0;
+    if (first && overlap > 0.5 * Math.min(first.y1 - first.y0, y1 - y0)) {
+      rows.at(-1).push(textBox);
+    } else {
+      rows.push([textBox]);
+    }
+  }
+  return rows.flatMap((row) =>
+    row.sort((a, b) => (a.bbox.x0 - b.bbox.x0) * (isRightToLeft ? -1 : 1))
+  );
+}
+
+async function showTooltipBoxes(img, textBoxList, translations) {
   if (!ocrResultHistory[img.src]) {
     return; // ocr was reset meanwhile
   }
@@ -328,7 +395,9 @@ async function showTooltipBoxes(img, textBoxList) {
 
   for (var textBox of filteredTextBoxList) {
     var { targetText, targetLang, isBroken } =
-      (await translateOcrText(textBox["text"])) || {};
+      translations?.get(textBox) ||
+      (await translateOcrText(textBox["text"])) ||
+      {};
     var history = ocrResultHistory[img.src];
     if (!history?.includes(textBox)) {
       return; // ocr was reset while translating
@@ -433,18 +502,31 @@ function adjustTextBoxBbox(textBox, ratio) {
   textBox["bbox"]["y1"] = Math.ceil(textBox["bbox"]["y1"] / ratio);
 }
 
+// smallest vertical move that keeps a box off the ones already placed
+export function getFreeOffset(rect, placed) {
+  var isFree = (offset) =>
+    placed.every(
+      (other) =>
+        rect.x + rect.width <= other.x ||
+        other.x + other.width <= rect.x ||
+        rect.y + offset + rect.height <= other.y ||
+        other.y + other.height <= rect.y + offset
+    );
+  var offsets = placed.flatMap((other) => [
+    other.y - rect.height - rect.y,
+    other.y + other.height - rect.y,
+  ]);
+  return (
+    [0, ...offsets]
+      .filter((offset) => Math.abs(offset) <= rect.height * 1.5)
+      .sort((a, b) => Math.abs(a) - Math.abs(b))
+      .find(isFree) ?? 0
+  );
+}
+
 function addTooltipBox(img, textBox, text, targetLang) {
   // Create a tooltip element using Tippy.js
   var zIndex = 100000 + textBox["text"].length +textBox["confidence"]; // Adjust z-index based on text length
-  var tooltipWidth = Math.max(
-    200,
-    textBox["bbox"]["x1"] - textBox["bbox"]["x0"]
-  );
-  const { left, top, width, height } = calculateImgSegBoxSize(
-    img,
-    textBox["bbox"]
-  );
-
   const tooltipContent = $("<span/>", {
     text: text,
     dir: getRtlDir(targetLang),
@@ -457,9 +539,6 @@ function addTooltipBox(img, textBox, text, targetLang) {
   const tooltipTarget = $("<div/>", {
     css: {
       position: "absolute",
-      left: `${left}px`,
-      top: `${top + height * 0.7}px`,
-      width: `${width}px`,
       height: `1px`,
       zIndex,
       pointerEvents: "none",
@@ -476,7 +555,6 @@ function addTooltipBox(img, textBox, text, targetLang) {
     role: "mtttooltip",
     showOnCreate: true, // Ensure the tooltip is always visible
     hideOnClick: false, // Prevent hiding on outside click
-    maxWidth: `${tooltipWidth}px`, // Set tooltip width dynamically
     popperOptions: {
       modifiers: [
         {
@@ -487,15 +565,13 @@ function addTooltipBox(img, textBox, text, targetLang) {
         },
         {
           name: "preventOverflow",
-          options: {
-            altAxis: false,
-            tether: false,
-          },
+          enabled: false, // stay on the balloon while the page scrolls
         },
         {
           name: "offset",
           options: {
-            offset: [0, 0], // center aligned, no shift
+            // centered on the target
+            offset: ({ popper }) => [0, -popper.height / 2],
           },
         },
       ],
@@ -518,23 +594,56 @@ function addTooltipBox(img, textBox, text, targetLang) {
     tooltipContent.css("opacity", 1); // Restore opacity
   });
 
-  const onResize = () => {
+  instance.popper.classList.add("notranslate");
+
+  const fitToBalloon = () => {
     const { left, top, width, height } = calculateImgSegBoxSize(
       img,
       textBox["bbox"]
     );
+    // a tall narrow balloon of vertical text needs some width for its translation
+    const maxWidth = Math.max(width, Math.min(height, 160), 60);
+    instance.setProps({ maxWidth });
+    const { popper } = instance;
+    for (
+      let size = Number(setting["tooltipFontSize"]) || minOcrFontSize;
+      ;
+      size--
+    ) {
+      tooltipContent[0].style.setProperty("font-size", `${size}px`, "important");
+      if (popper.offsetHeight <= height || size <= minOcrFontSize) break;
+    }
+    const rect = {
+      x: left + (width - popper.offsetWidth) / 2,
+      y: top + (height - popper.offsetHeight) / 2,
+      width: popper.offsetWidth,
+      height: popper.offsetHeight,
+    };
+    // keep it inside the page, text past the left edge cannot be scrolled to
+    const pageLeft =
+      img.getBoundingClientRect().left + window.scrollX - img.offsetLeft;
+    const maxX = document.documentElement.scrollWidth - pageLeft - rect.width;
+    rect.x = Math.max(-pageLeft, Math.min(rect.x, maxX));
+    textBox.rect = null;
+    const placed = (ocrResultHistory[img.src] || [])
+      .map((other) => other.rect)
+      .filter(Boolean);
+    rect.y += getFreeOffset(rect, placed);
+    textBox.rect = rect;
     tooltipTarget.css({
-      left: `${left}px`,
-      top: `${top + height * 0.7}px`,
-      width: `${width}px`,
-      height: `1px`,
+      left: `${rect.x}px`,
+      top: `${rect.y + rect.height / 2}px`,
+      width: `${rect.width}px`,
     });
+    instance.popperInstance?.update();
   };
-  $(window).on("resize", onResize);
+  fitToBalloon();
+  $(window).on("resize", fitToBalloon);
   textBox.remove = () => {
-    $(window).off("resize", onResize);
+    $(window).off("resize", fitToBalloon);
     instance.destroy();
     tooltipTarget.remove();
+    textBox.rect = null;
   };
   overlayCleanups.push(textBox.remove);
 }

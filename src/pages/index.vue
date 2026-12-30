@@ -12,6 +12,16 @@
 
       <div class="d-flex align-center flex-shrink-0 mr-1">
         <v-btn
+          :title="$t('Search')"
+          :aria-expanded="searchText != null"
+          icon
+          size="small"
+          density="comfortable"
+          @click="searchText = searchText == null ? '' : null"
+        >
+          <v-icon size="20">mdi-magnify</v-icon>
+        </v-btn>
+        <v-btn
           v-for="(iconData, iconId) in toolbarIcons"
           :key="iconId"
           :title="iconData.title"
@@ -38,6 +48,24 @@
         </v-tabs>
       </template>
     </v-toolbar>
+
+    <v-text-field
+      v-if="searchText != null"
+      v-model="searchText"
+      :placeholder="$t('Search')"
+      :aria-label="$t('Search')"
+      prepend-inner-icon="mdi-magnify"
+      variant="solo-filled"
+      density="compact"
+      flat
+      tile
+      autofocus
+      hide-details
+      clearable
+      class="settings-search"
+      @click:clear="searchText = null"
+      @keydown.esc.stop.prevent="searchText = null"
+    ></v-text-field>
 
     <!-- actions for the web page the popup was opened on -->
     <div v-if="pageState" class="page-actions">
@@ -67,9 +95,9 @@
         v-for="(tabName, tabId) in tabs"
         :key="tabId"
         type="button"
-        :class="['wrap-nav-pill', { active: currentTab === tabId }]"
+        :class="['wrap-nav-pill', { active: !searchQuery && currentTab === tabId }]"
         :aria-current="currentTab === tabId ? 'page' : undefined"
-        @click="currentTab = tabId"
+        @click="openTab(tabId)"
       >
         <v-icon size="14" class="mr-1">{{ getTabIcon(tabId) }}</v-icon>
         <span class="nav-label">{{ tabName }}</span>
@@ -84,9 +112,9 @@
           :key="tabId"
           type="button"
           :title="tabName"
-          :class="['sidebar-nav-item', { active: currentTab === tabId }]"
+          :class="['sidebar-nav-item', { active: !searchQuery && currentTab === tabId }]"
           :aria-current="currentTab === tabId ? 'page' : undefined"
-          @click="currentTab = tabId"
+          @click="openTab(tabId)"
         >
           <v-icon size="18">{{ getTabIcon(tabId) }}</v-icon>
           <span class="nav-label">{{ tabName }}</span>
@@ -94,7 +122,8 @@
       </nav>
 
     <v-tabs-window
-      v-model="currentTab"
+      :model-value="searchQuery ? 'SEARCH' : currentTab"
+      @update:model-value="$event !== 'SEARCH' && (currentTab = $event)"
       :class="[
         'scroll-container',
         'layout-' + navLayout,
@@ -106,7 +135,7 @@
       
 
         <v-tabs-window-item
-          v-for="(tabName, tabId) in tabs"
+          v-for="tabId in searchQuery ? ['SEARCH'] : Object.keys(tabs)"
           :key="tabId"
           :value="tabId"
           class="scrollList"
@@ -146,8 +175,16 @@
             </v-list>
           </div>
 
+          <p
+            v-if="tabId == 'SEARCH' && !Object.keys(searchResult).length"
+            class="pa-4 text-body-medium text-medium-emphasis"
+            role="status"
+          >
+            {{ $t("No_results") }}
+          </p>
+
           <v-list-item
-            v-for="(option, optionName) in (tabItems[tabId] || {})"
+            v-for="(option, optionName) in (tabId == 'SEARCH' ? searchResult : tabItems[tabId] || {})"
             :key="optionName"
             :link="option.optionType == 'button'"
             @click="runOption(option)"
@@ -170,6 +207,44 @@
               hide-details
               class="setting-switch"
             />
+
+            <!-- the voice and speed rows below are for this language -->
+            <div v-else-if="option.optionType == 'voiceLang'">
+              <div class="d-flex align-center">
+                <v-autocomplete
+                  :model-value="voiceLang"
+                  @update:model-value="$event != null && (voiceLang = $event)"
+                  :items="voiceLangs"
+                  :label="option.description"
+                  auto-select-first
+                  variant="plain"
+                  density="compact"
+                  persistent-placeholder
+                  class="compact-input"
+                  hide-details="auto"
+                  @focusin="$event.target.select?.()"
+                ></v-autocomplete>
+                <v-btn
+                  icon="mdi-volume-high"
+                  size="small"
+                  variant="text"
+                  :title="$t('Listen')"
+                  @click="playVoiceSample"
+                ></v-btn>
+              </div>
+              <div v-if="changedVoiceLangs.length" class="pb-2">
+                <v-chip
+                  v-for="lang in changedVoiceLangs"
+                  :key="lang.value"
+                  size="small"
+                  class="mr-1 mb-1"
+                  :color="lang.value == voiceLang ? 'primary' : undefined"
+                  @click="voiceLang = lang.value"
+                >
+                  {{ lang.title }}
+                </v-chip>
+              </div>
+            </div>
 
             <!-- searchable autocomplete for large non-numeric dropdowns (languages, voices, engines) -->
             <v-autocomplete
@@ -469,7 +544,7 @@ import {
 import localLlm from "/src/translator/localLlm.js";
 import ShortcutInput from "/src/components/shortcutInput.vue";
 import { getReviewUrl } from "/src/util/review_util.js";
-import { requestTranslate } from "/src/util";
+import { requestTranslate, requestTTSSingle } from "/src/util";
 
 import { mapState } from "pinia";
 import { useSettingStore } from "/src/stores/setting.js";
@@ -650,6 +725,9 @@ export default {
       llmFetchError: "",
       llmFetchErrorShown: false,
       // "What's New" dialog (shown after an update)
+      searchText: null, // null while the search box is closed
+      voiceLang: "", // language shown in the voice tab
+      voiceLangs: [],
       pageState: null, // null when the popup is not over a web page
       showWhatsNew: false,
       whatsNewLoading: true,
@@ -682,6 +760,39 @@ export default {
     navLayout() {
       return this.setting?.uiNavLayout || "sidebar";
     },
+    searchQuery() {
+      return (this.searchText || "").trim().toLowerCase();
+    },
+    // settings whose name, english name or choices contain every searched word
+    searchResult() {
+      const words = this.searchQuery.split(/\s+/);
+      const isMatch = (...texts) => {
+        const text = texts.join(" ").replace(/_/g, " ").toLowerCase();
+        return words.every((word) => text.includes(word));
+      };
+      const byName = {};
+      const byChoice = {};
+      for (const [tabId, options] of Object.entries(this.tabItems)) {
+        for (const [name, option] of Object.entries(options)) {
+          if (option.optionType === "voiceLang") continue;
+          if (
+            isMatch(this.tabs[tabId], tabId, option.description, option.i18nKey, name)
+          ) {
+            byName[name] = option;
+          } else if (isMatch(...Object.keys(option.optionList || {}))) {
+            byChoice[name] = option;
+          }
+        }
+      }
+      return { ...byName, ...byChoice };
+    },
+    changedVoiceLangs() {
+      return this.voiceLangs.filter(
+        ({ value }) =>
+          !this.isDefaultSetting("ttsVoice_" + value) ||
+          !this.isDefaultSetting("ttsRate_" + value)
+      );
+    },
     settingWrapper() {
       return Object.assign({}, this.setting);
     },
@@ -689,6 +800,7 @@ export default {
   watch: {
     // remember the last-viewed options tab so it reopens there next time (#83)
     currentTab(val) {
+      this.searchText = null;
       if (this.setting && this.setting["lastSettingTab"] !== val) {
         this.setting["lastSettingTab"] = val;
       }
@@ -1042,7 +1154,24 @@ export default {
             (this.setting?.["langPriority"]?.[a] || 0)
         );
 
-      for (var key of langKeys) {
+      // one language at a time, a hundred rows were too many to scroll
+      voiceTabOption["voiceLang"] = {
+        description: i18n.getMessage("Voice_language") || "Voice language",
+        optionType: "voiceLang",
+      };
+      this.voiceLangs = langKeys.map((value) => ({
+        value,
+        title: getLocalizedLangName(
+          value,
+          langListOpposite[value],
+          i18n.getUiLangCode()
+        ),
+      }));
+      const targetLang = this.setting["translateTarget"];
+      this.voiceLang = langKeys.includes(targetLang) ? targetLang : langKeys[0];
+
+      for (const key of langKeys) {
+        const visibleWhen = () => this.searchQuery || this.voiceLang === key;
         var voiceOptionList = TextUtil.getJsonFromList(availableVoiceList[key]);
         var localizedLangName = getLocalizedLangName(
           key,
@@ -1053,12 +1182,16 @@ export default {
           description:
             this.remainSettingDesc["Voice_for_"] + localizedLangName,
           optionList: voiceOptionList,
+          i18nKey: "Voice for " + langListOpposite[key], // english name for the search
+          visibleWhen,
         };
         // speed dropdown for this language, right after its voice dropdown
         voiceTabOption["ttsRate_" + key] = {
           description:
             this.remainSettingDesc["Voice_speed_for_"] + localizedLangName,
           optionList: rateOptionList,
+          i18nKey: "Voice speed for " + langListOpposite[key],
+          visibleWhen,
         };
         // show "default" instead of a blank dropdown; "default" = follow the main
         // voice speed (tts/index.js treats "default" like the global rate)
@@ -1072,6 +1205,16 @@ export default {
         this.tabItems["VOICE"],
         voiceTabOption
       );
+    },
+    openTab(tabId) {
+      this.currentTab = tabId;
+      this.searchText = null;
+    },
+    // the language says its own name
+    playVoiceSample() {
+      const lang = this.voiceLang;
+      const name = new Intl.DisplayNames([lang], { type: "language" }).of(lang);
+      requestTTSSingle(name, lang);
     },
     runOption(option) {
       if (option.onClickFuncName) {
@@ -1162,6 +1305,9 @@ export default {
 .settings-header {
   flex: none;
   border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+.settings-search {
+  flex: none;
 }
 .page-actions {
   display: flex;
