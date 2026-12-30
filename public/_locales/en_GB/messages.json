@@ -306,10 +306,10 @@
 		"message": "Voice Panel Target Font Colour"
 	},
 	"Voice_Panel_Source_Border_Color": {
-		"message": "Voice Panel Source Text Outline Colour"
+		"message": "Voice Panel Source Border Colour"
 	},
 	"Voice_Panel_Target_Border_Color": {
-		"message": "Voice Panel Target Text Outline Colour"
+		"message": "Voice Panel Target Border Colour"
 	},
 	"Voice_Panel_Background_Color": {
 		"message": "Voice Panel Background Colour"
@@ -381,7 +381,7 @@
 		"message": "Voice Panel"
 	},
 	"Translate_Voice": {
-		"message": "Translate Voice"
+		"message": "Translate voice"
 	},
 	"Review______________________________________": {
 		"message": "Review                                      "
@@ -447,7 +447,7 @@
 		"message": "Shift Away"
 	},
 	"Shift_toward": {
-		"message": "Shift Towards"
+		"message": "Shift towards"
 	},
 	"Perspective": {
 		"message": "Perspective"
@@ -708,9 +708,57 @@
 		"message": "Custom"
 	},
 	"appName": {
-		"message": "Mouse Tooltip Translator – PDF & Netflix/YouTube Dual Subs"
+		"message": "Mouse Tooltip Translator - PDF & Netflix YouTube dual subs"
 	},
 	"appDesc": {
 		"message": "Mouse Tooltip Translator translates mouseover text using Google Translate. Supports OCR, TTS, manga and PDF translation."
+	},
+	"Page_Translate_Mode": {
+		"message": "Page Translate Mode"
+	},
+	"Bilingual": {
+		"message": "Bilingual"
+	},
+	"Replace": {
+		"message": "Replace"
+	},
+	"Region_OCR_When": {
+		"message": "Region OCR When"
+	},
+	"Side_Panel": {
+		"message": "Side Panel"
+	},
+	"Use_Neural_TTS": {
+		"message": "Use Neural TTS"
+	},
+	"Neural_TTS_Endpoint": {
+		"message": "Neural TTS Endpoint"
+	},
+	"Neural_TTS_Api_Key": {
+		"message": "Neural TTS Api Key"
+	},
+	"Neural_TTS_Model": {
+		"message": "Neural TTS Model"
+	},
+	"Neural_TTS_Voice": {
+		"message": "Neural TTS Voice"
+	},
+	"Pin_Tooltip_With_Actions": {
+		"message": "Pin Tooltip With Actions"
+	},
+	"UI_Font_Family": {
+		"message": "UI Font Family"
+	},
+	"UI_Navigation_Layout": {
+		"message": "UI Navigation Layout"
+	},
+	"Wrap_Pills": {
+		"message": "Multi-Row Pills"
+	},
+	"Vertical_Sidebar": {
+		"message": "Vertical Sidebar"
+	},
+	"Classic_Tabs": {
+		"message": "Classic Tabs"
 	}
 }
