@@ -9,6 +9,9 @@ export default class DOMSubtitleVideo extends BaseVideo {
   static overlay = null;
   static lastText = "";
   static cache = new Map();
+  static video = null;
+  static observerRoot = null;
+  static captionObserver = null;
 
   static async initInjectScript() {}
 
@@ -23,41 +26,60 @@ export default class DOMSubtitleVideo extends BaseVideo {
   static async listenCaptionHover() {
     if (!this.captionContainerSelector) return;
     await this.waitUntil(() => $(this.captionContainerSelector).get(0));
-    const initialContainer = $(this.captionContainerSelector).get(0);
-    const observerRoot = this.getCaptionObserverRoot(initialContainer);
-
+    this.video = this.getPlayer();
     this.createOverlay();
-    const updateCaption = () => {
-      const container = observerRoot.matches(this.captionContainerSelector)
-        ? observerRoot
-        : observerRoot.querySelector(this.captionContainerSelector);
-      if (!container) {
-        this.lastText = "";
-        this.overlay.replaceChildren();
-        return;
-      }
+    this.captionObserver = new MutationObserver(() => this.updateCaption());
+    this.attachCaption();
 
-      const text = (container.innerText || container.textContent || "").trim();
-      if (text === this.lastText) return;
-      this.lastText = text;
-      if (!text) {
-        this.overlay.replaceChildren();
-        return;
-      }
+    // sites swap the player or caption container without a page load
+    new MutationObserver(() => this.attachCaption()).observe(
+      document.documentElement,
+      { childList: true, subtree: true }
+    );
+  }
 
-      const el = document.createElement("div");
-      el.innerText = text;
-      this.overlay.replaceChildren(el);
-      this.translateInPlace(el, text);
-    };
+  static attachCaption() {
+    const video = this.getPlayer();
+    if (video && video !== this.video) {
+      this.video = video;
+      this.isPaused = video.paused;
+      this.pausedByExtension = false;
+      this.listenPlay();
+      this.listenPause();
+    }
 
-    const observer = new MutationObserver(updateCaption);
-    observer.observe(observerRoot, {
-      childList: true,
-      subtree: true,
-      characterData: true,
-    });
-    updateCaption();
+    this.attachOverlay();
+
+    const container = $(this.captionContainerSelector).get(0);
+    const root = container && this.getCaptionObserverRoot(container);
+    if (root && root !== this.observerRoot) {
+      this.observerRoot = root;
+      this.captionObserver.disconnect();
+      this.captionObserver.observe(root, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+      this.updateCaption();
+    } else if (!container && this.lastText) {
+      this.updateCaption();
+    }
+  }
+
+  static updateCaption() {
+    const container = $(this.captionContainerSelector).get(0);
+    const text = (container?.innerText || container?.textContent || "").trim();
+    if (text === this.lastText) return;
+    this.lastText = text;
+    if (!text) {
+      this.overlay.replaceChildren();
+      return;
+    }
+
+    const el = document.createElement("div");
+    el.innerText = text;
+    this.overlay.replaceChildren(el);
+    this.translateInPlace(el, text);
   }
 
   static createOverlay() {
@@ -66,13 +88,6 @@ export default class DOMSubtitleVideo extends BaseVideo {
       "position:absolute;left:0;right:0;bottom:8%;text-align:center;" +
       "z-index:9999;pointer-events:auto;";
 
-    const videoParent = this.getSubtitleOverlayParent();
-    if (videoParent) {
-      if (getComputedStyle(videoParent).position === "static") {
-        videoParent.style.position = "relative";
-      }
-      videoParent.appendChild(overlay);
-    }
     this.overlay = overlay;
 
     if (this.nativeSubtitleSelector) {
@@ -84,6 +99,15 @@ export default class DOMSubtitleVideo extends BaseVideo {
 
     overlay.addEventListener("mouseenter", () => this.pause());
     overlay.addEventListener("mouseleave", () => this.play());
+  }
+
+  static attachOverlay() {
+    const videoParent = this.getSubtitleOverlayParent();
+    if (!videoParent || this.overlay.parentElement === videoParent) return;
+    if (getComputedStyle(videoParent).position === "static") {
+      videoParent.style.position = "relative";
+    }
+    videoParent.appendChild(this.overlay);
   }
 
   static translateInPlace(el, text) {
@@ -109,7 +133,7 @@ export default class DOMSubtitleVideo extends BaseVideo {
     const targetLang = this.setting["translateTarget"];
     try {
       const result = await translate(
-        { text, sourceLang, targetLang, reverseLang: this.setting["translateReverse"] },
+        { text, sourceLang, targetLang, reverseLang: this.setting["translateReverseTarget"] },
         this.setting
       );
       if (this.lastText !== text) return;
