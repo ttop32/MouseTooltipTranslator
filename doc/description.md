@@ -33,7 +33,7 @@ English, Russian, Japanese, Chinese and so on
   - Fix excluded sites still showing tooltips inside embedded frames, and apply a changed exclude list to tabs that are already open (#197)
   - Fix Papago, fix Yandex dropping text after "&", and use an engine again soon after a short failure instead of benching it. The tooltip now shows the reason of a failure such as `HTTP 403`
   - Speech recognition now tells why it does not start (microphone blocked, unsupported browser, no connection) (#360)
-  - Add DeepSeek, Mistral AI, Kimi, GLM (Z.ai) and Voight (#396) to the LLM providers
+  - Add DeepSeek, Mistral AI, Kimi, GLM (Z.ai), Voight (#396) and LLM Hub (#397) to the LLM providers
   - Remove GitHub Models from the LLM providers, the service no longer exists. Existing users move to the default provider
   - Reduce unused files in the package, split large source files and update all libraries
 - 0.1.249
