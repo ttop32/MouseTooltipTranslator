@@ -501,41 +501,45 @@ export default class BaseVideo {
     return word.replace(/[^a-zA-Z ]/g, "");
   }
 
-  // Pick the target-track line to stack under a given source-track line. The
-  // source (original) and target (translation) tracks are fetched and segmented
-  // independently — different line counts and boundaries — so they can't be
-  // zipped 1:1; each source line needs the translation spoken during it.
-  //
-  // Rank candidates by real time overlap `min(ends) - max(starts)` and take the
-  // largest. `bestOverlap` starts at -Infinity so that when NOTHING truly
-  // overlaps we still return the closest line (a negative overlap is just the
-  // gap, so least-negative = nearest) instead of dropping the translation. So a
-  // source line still always gets a translation (as the original merge did) —
-  // only the ranking changed. Returns null only when there are no candidates.
-  // Callers pass start/end accessors, so this serves both YouTube json3 events
-  // (tStartMs / dDurationMs) and Netflix TTML lines (start / end).
-  //
-  // History — both mergers previously scored candidates with
-  //   score = Math.max(srcEnd - tgtStart, tgtEnd - srcStart)   sorted ascending.
-  // By the identity max(e1-s2, e2-s1) = (dur1+dur2)/2 + |mid1-mid2|, that ranked
-  // by MIDPOINT DISTANCE (a nearest-center match, biased toward shorter target
-  // lines), not by overlap — its `>0` gate was always true, so it too always
-  // attached something. The real defect was the ranking: when one long target
-  // line spanned several short source lines its center sat far away, so a
-  // shorter, less-relevant line won and the dual subtitle looked misaligned.
-  // Overlap-max fixes the ranking while keeping the always-attach behaviour.
-  static findMostOverlappingLine(start, end, candidates, getStart, getEnd) {
-    var best = null;
-    var bestOverlap = -Infinity;
-    for (var line of candidates || []) {
-      var overlap =
-        Math.min(end, getEnd(line)) - Math.max(start, getStart(line));
-      if (overlap > bestOverlap) {
-        bestOverlap = overlap;
-        best = line;
-      }
+  // Pair the lines of a dual subtitle by time. Both tracks are cut at different
+  // places, so every target line goes to the source line it overlaps most, and
+  // a source line left without one shares the target line it overlaps most.
+  // Lines of another time are never paired. Returns Map(source -> targets).
+  static pairOverlappingLines(sources, targets, getStart, getEnd) {
+    // both lists are in time order, so lines that already ended are skipped
+    var createFinder = (candidates) => {
+      var first = 0;
+      return (line) => {
+        while (candidates[first] && getEnd(candidates[first]) <= getStart(line)) {
+          first++;
+        }
+        var best = null;
+        var bestOverlap = 0;
+        for (var i = first; i < candidates.length; i++) {
+          if (getStart(candidates[i]) >= getEnd(line)) break;
+          var overlap =
+            Math.min(getEnd(line), getEnd(candidates[i])) -
+            Math.max(getStart(line), getStart(candidates[i]));
+          if (overlap > bestOverlap) {
+            bestOverlap = overlap;
+            best = candidates[i];
+          }
+        }
+        return best;
+      };
+    };
+    var findSource = createFinder(sources);
+    var findTarget = createFinder(targets);
+
+    var pairs = new Map(sources.map((source) => [source, []]));
+    for (var target of targets) {
+      pairs.get(findSource(target))?.push(target);
     }
-    return best;
+    for (var [source, paired] of pairs) {
+      var shared = findTarget(source);
+      if (!paired.length && shared) paired.push(shared);
+    }
+    return pairs;
   }
 
   //inject script for handle local function===============================

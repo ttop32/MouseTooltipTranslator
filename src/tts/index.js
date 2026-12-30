@@ -33,6 +33,7 @@ export default class TTS {
       browser?.tts?.resume?.();
       await util.requestPauseResumeTtsOffscreen("resume");
     }
+    return this.isPaused;
   }
 
   static async playTtsQueue({

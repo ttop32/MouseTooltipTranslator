@@ -129,7 +129,7 @@ export default {
   },
 
   computed: {
-    ...mapState(useAlertStore, ["showPopupData"]),
+    ...mapState(useAlertStore, ["showPopupData", "showConfirm"]),
     ...mapState(useSettingStore, ["setting", "waitSettingLoad"]),
   },
   methods: {
@@ -163,9 +163,16 @@ export default {
     updateProgress() {
       this.playProgressList = this.deck.countRemainCard();
     },
-    async resetFlashcard() {
-      await this.deck.resetFlashcard();
-      this.$router.go(0);
+    resetFlashcard() {
+      this.showConfirm({
+        title: t("Reset_progress"),
+        description: t("This_cannot_be_undone"),
+        confirmText: t("Reset_progress"),
+        onConfirm: async () => {
+          await this.deck.resetFlashcard();
+          this.$router.go(0);
+        },
+      });
     },
     async handleTagChanged() {
       await this.$nextTick(); // the chip updates the selected tags after its click

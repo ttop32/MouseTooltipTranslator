@@ -28,6 +28,7 @@ import {
 } from "/src/event/savedHighlight.js";
 import {
   initReadAloud,
+  pauseResumeReading,
   isAutoReaderRunning,
   readsTranslatedText,
   getReadingLang,
@@ -956,7 +957,7 @@ function dispatchAction(action) {
       util.requestStopTTS(Date.now() + 500);
       break;
     case "keyTTSPause": // pause / resume TTS from where it left off (#124)
-      util.requestPauseResumeTTS();
+      pauseResumeReading();
       break;
     case "keySecondaryLang":
       if (setting["translateTarget2"] != "null") {

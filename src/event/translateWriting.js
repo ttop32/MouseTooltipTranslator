@@ -4,6 +4,8 @@ import delay from "delay";
 import { getSelectionText } from "/src/event/selection";
 import * as util from "/src/util";
 import * as dom_util from "/src/util/dom";
+import * as i18n from "/src/util/i18n.js";
+import { showNotice, hideNotice } from "/src/event/notice.js";
 
 var isTranslatingWriting = false; // re-entrancy guard for the writing-translate hotkey (#75)
 
@@ -21,12 +23,20 @@ export async function translateWriting(setting) {
   }
   isTranslatingWriting = true;
   var writingBox = util.getActiveElement();
+  // the whole text stays selected while waiting, so typing would erase it
+  var guard = hasSelectedText() ? null : guardSelectedText();
+  var noticeTimer;
+  var failReason;
   try {
     // get writing text
     var writingText = await getWritingText();
-    if (!writingText) {
+    if (!writingText || guard?.isCanceled) {
       return;
     }
+    noticeTimer = setTimeout(
+      () => showNotice(i18n.getMessage("Translating") || "Translating"),
+      300
+    );
     // translate
     var { targetText, isBroken } = await util.requestTranslate(
       writingText,
@@ -35,11 +45,26 @@ export async function translateWriting(setting) {
       setting["translateTarget"]
     );
     //skip no translation or is too late to respond
-    if (isBroken || !isStillWriting(writingBox)) {
+    if (guard?.isCanceled || !isStillWriting(writingBox)) {
       return;
     }
+    if (isBroken) {
+      failReason = targetText;
+      return;
+    }
+    guard?.release();
+    guard = null;
     await insertText(targetText);
   } finally {
+    clearTimeout(noticeTimer);
+    hideNotice();
+    if (failReason) {
+      showNotice(failReason, 5000);
+    }
+    if (guard) {
+      guard.release();
+      collapseSelection();
+    }
     isTranslatingWriting = false;
   }
 }
@@ -55,7 +80,7 @@ function isStillWriting(writingBox) {
 
 async function getWritingText() {
   // get current selected text,
-  if (hasSelection() && getSelectionText()?.trim()) {
+  if (hasSelectedText()) {
     return getSelectionText();
   }
   // if no select, select all to get all
@@ -63,6 +88,42 @@ async function getWritingText() {
   var text = getSelectionText();
   await makeNonEnglishTypingFinish();
   return text;
+}
+
+function hasSelectedText() {
+  return hasSelection() && Boolean(getSelectionText()?.trim());
+}
+
+// deselect right before the first typed key and give up the translation
+function guardSelectedText() {
+  var guard = {
+    isCanceled: false,
+    release: () => window.removeEventListener("keydown", onKeydown, true),
+  };
+  function onKeydown(e) {
+    var isShortcut = (e.ctrlKey || e.metaKey) && !e.altKey;
+    var isTyping = isShortcut
+      ? /^Key[VXZ]$/.test(e.code)
+      : e.key?.length == 1 ||
+        /^(Enter|Backspace|Delete|Process|Dead|Unidentified)$/.test(e.key);
+    if (isTyping && !e.repeat) {
+      guard.isCanceled = true;
+      guard.release();
+      hideNotice();
+      collapseSelection();
+    }
+  }
+  window.addEventListener("keydown", onKeydown, true);
+  return guard;
+}
+
+function collapseSelection() {
+  var ele = util.getActiveElement();
+  if (/^(INPUT|TEXTAREA)$/.test(ele?.tagName)) {
+    ele.selectionStart = ele.selectionEnd;
+  } else if (window.getSelection().rangeCount) {
+    window.getSelection().collapseToEnd();
+  }
 }
 
 function hasSelection() {

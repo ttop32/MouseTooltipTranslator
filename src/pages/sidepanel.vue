@@ -356,7 +356,10 @@ export default {
           this.targetLang,
           this.setting?.translateReverseTarget || "null"
         );
-        this.translatedText = res?.targetText || "";
+        this.translatedText = res?.isBroken ? "" : res?.targetText || "";
+        if (res?.isBroken) {
+          this.errorMsg = res.targetText;
+        }
       } catch (e) {
         this.errorMsg = "Translation failed. Check your active translator settings.";
       } finally {

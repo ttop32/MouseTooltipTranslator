@@ -34,6 +34,12 @@ English, Russian, Japanese, Chinese and so on
   - Fix subtitle languages getting mixed up when moving between videos on YouTube, Netflix and broadcaster sites
   - Fix YouTube dual subtitles using a wrong source language on dubbed videos (#372)
   - Fix YouTube dual subtitles pairing a line with the wrong or a repeated translation, dropping some translated lines, and showing the two lines out of line with each other. Both are now centered
+  - Fix Netflix dual subtitles dropping part of a translation or showing it at another time
+  - Fix the text in a writing box being erased when typing while its translation is loading. Typing now cancels the translation, and a failed translation shows the reason
+  - Ask before removing all saved words or resetting flashcard progress
+  - Fix the Auto Read control bar showing the wrong pause state, and "+" slowing down a language that is set faster than 2.0
+  - Image OCR now translates with the chosen translator. Engines other than Google and Bing were silently replaced by Google
+  - Fix the side panel showing a translation error as if it were the translation
   - Fix Netflix dual subtitles not appearing on plans that load subtitles from a different address
   - Fix saved words disappearing when a word was saved while the word list was open, and settings being lost or overwritten when several pages were open
   - Fix the first translation failing after the browser had been idle

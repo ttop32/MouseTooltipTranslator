@@ -6,7 +6,6 @@ const BAR_ID = "mtt-autoreader-bar";
 const STYLE_ID = "mtt-autoreader-bar-style";
 
 let callbacks = {};
-let isPausedState = false;
 
 function ensureBarStyle() {
   if (document.getElementById(STYLE_ID)) return;
@@ -71,7 +70,6 @@ function ensureBarStyle() {
 
 export function showAutoReaderBar(handlers = {}, state = {}) {
   callbacks = handlers;
-  isPausedState = Boolean(state.isPaused);
   ensureBarStyle();
 
   let bar = document.getElementById(BAR_ID);
@@ -99,11 +97,9 @@ export function showAutoReaderBar(handlers = {}, state = {}) {
     const prevBtn = makeBtn("⏮", "Previous paragraph (←)", "", () =>
       callbacks.onPrev?.()
     );
-    const pauseBtn = makeBtn("⏸", "Pause / Resume", "mtt-ar-pause", () => {
-      isPausedState = !isPausedState;
-      pauseBtn.textContent = isPausedState ? "▶" : "⏸";
-      callbacks.onPauseResume?.(isPausedState);
-    });
+    const pauseBtn = makeBtn("⏸", "Pause / Resume", "mtt-ar-pause", () =>
+      callbacks.onPauseResume?.()
+    );
     const nextBtn = makeBtn("⏭", "Next paragraph (→)", "", () =>
       callbacks.onNext?.()
     );
@@ -164,13 +160,11 @@ export function updateAutoReaderBar(state = {}) {
     if (posEl) posEl.textContent = state.positionText;
   }
   if (state.isPaused != null) {
-    isPausedState = Boolean(state.isPaused);
     const pauseEl = bar.querySelector(".mtt-ar-pause");
-    if (pauseEl) pauseEl.textContent = isPausedState ? "▶" : "⏸";
+    if (pauseEl) pauseEl.textContent = state.isPaused ? "▶" : "⏸";
   }
 }
 
 export function hideAutoReaderBar() {
-  isPausedState = false;
   document.getElementById(BAR_ID)?.remove();
 }

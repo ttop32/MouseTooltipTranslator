@@ -265,3 +265,15 @@ test("dom subtitles skip the second line for excluded or same languages", async 
     ["No", false],
   ]);
 });
+
+test("netflix keeps every translated line and pairs only lines of the same time", () => {
+  const line = (start, end, text) => ({ start, end, text });
+  const merged = Netflix.mergeSubtitles(
+    { subtitles: [line(0, 4, "Where is he?"), line(30, 33, "[door creaks]")] },
+    { subtitles: [line(0, 2, "그는"), line(2, 4, "어디 있어?")] }
+  );
+  expect(merged.subtitles.map((s) => [s.text, s.text2])).toEqual([
+    ["Where is he?", "그는 어디 있어?"],
+    ["[door creaks]", undefined],
+  ]);
+});

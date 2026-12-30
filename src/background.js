@@ -81,7 +81,7 @@ const messageHandlers = {
     TTS.stopTTS(data?.timestamp, data?.force);
   },
   async pauseResumeTTS() {
-    await TTS.pauseResume();
+    return await TTS.pauseResume();
   },
   async recordTooltipText({ data }) {
     await waitSetting();

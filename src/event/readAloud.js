@@ -205,6 +205,11 @@ export function handleAutoReaderKey(e) {
   return false;
 }
 
+export async function pauseResumeReading() {
+  var isPaused = await util.requestPauseResumeTTS();
+  updateAutoReaderBar({ isPaused: Boolean(isPaused) });
+}
+
 // setting keys of the speed in effect for the languages being read
 function getAutoReaderRateKeys() {
   var langs = autoReaderLangs.length
@@ -226,8 +231,11 @@ function getAutoReaderRateKeys() {
 // so the background TTS picks it up.
 function adjustAutoReaderSpeed(delta) {
   var rate = getEffectiveAutoReaderRate();
-  rate = Math.min(2.0, Math.max(0.5, Math.round((rate + delta) * 10) / 10));
-  for (var key of getAutoReaderRateKeys()) {
+  var keys = getAutoReaderRateKeys();
+  // the speed of one language goes up to 3.0, the common one up to 2.0
+  var maxRate = keys.includes("voiceRate") ? 2.0 : 3.0;
+  rate = Math.min(maxRate, Math.max(0.5, Math.round((rate + delta) * 10) / 10));
+  for (var key of keys) {
     setting[key] = rate.toFixed(1);
   }
   setting.save?.();
@@ -316,9 +324,7 @@ async function readAutoReaderRange(stagedRange, isTtsSwap) {
         autoReaderPending = "next";
         util.requestStopTTS(Date.now(), true);
       },
-      onPauseResume: () => {
-        util.requestPauseResumeTTS();
-      },
+      onPauseResume: pauseResumeReading,
       onSpeedDelta: (delta) => {
         adjustAutoReaderSpeed(delta);
       },

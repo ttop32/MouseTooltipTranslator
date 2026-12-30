@@ -232,6 +232,7 @@
 <script>
 import { mapState } from "pinia";
 import * as i18n from "/src/util/i18n.js";
+import { useAlertStore } from "/src/stores/alert.js";
 import { useSettingStore } from "/src/stores/setting.js";
 import { settingDict } from "/src/util/setting_default.js";
 import { downloadCsv, parseCsv, toCsv } from "/src/util/csv.js";
@@ -304,6 +305,7 @@ export default {
     };
   },
   computed: {
+    ...mapState(useAlertStore, ["showConfirm"]),
     ...mapState(useSettingStore, ["setting"]),
     savedList() {
       return this.setting["historyList"] || [];
@@ -466,8 +468,16 @@ export default {
       this.clearSelection();
     },
     removeAllSaved() {
-      this.setting["historyList"] = [];
-      this.clearSelection();
+      if (!this.savedList.length) return;
+      this.showConfirm({
+        title: `${t("Remove_all")} (${this.savedList.length.toLocaleString()})`,
+        description: t("This_cannot_be_undone"),
+        confirmText: t("Remove_all"),
+        onConfirm: () => {
+          this.setting["historyList"] = [];
+          this.clearSelection();
+        },
+      });
     },
     // ---- selection / bulk move ----
     isSelected(item) {

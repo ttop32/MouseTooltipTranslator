@@ -479,47 +479,20 @@ export default class Youtube extends BaseVideo {
     };
   }
 
-  // Both tracks are cut at different places, and auto-generated translations
-  // leave some lines empty. So every translated line goes to the source line it
-  // overlaps most, and source lines that share one translation become one cue.
+  // Auto-generated translations leave some lines empty, so source lines that
+  // share one translation, or have none, are joined into one cue.
   static mergeSubtitles(sub1, sub2) {
     var getEnd = (line) => line.tStartMs + line.dDurationMs;
-    // both lists are in time order, so lines that already ended are skipped
-    var createFinder = (candidates) => {
-      var first = 0;
-      return (line) => {
-        while (candidates[first] && getEnd(candidates[first]) <= line.tStartMs) {
-          first++;
-        }
-        var best = null;
-        var bestOverlap = 0;
-        for (var i = first; candidates[i]?.tStartMs < getEnd(line); i++) {
-          var overlap =
-            Math.min(getEnd(line), getEnd(candidates[i])) -
-            Math.max(line.tStartMs, candidates[i].tStartMs);
-          if (overlap > bestOverlap) {
-            bestOverlap = overlap;
-            best = candidates[i];
-          }
-        }
-        return best;
-      };
-    };
-    var findSource = createFinder(sub1.events);
-    var findTarget = createFinder(sub2.events);
-
-    var targetMap = new Map();
-    for (var target of sub2.events) {
-      var source = findSource(target);
-      if (source) {
-        targetMap.set(source, [...(targetMap.get(source) || []), target]);
-      }
-    }
+    var pairs = this.pairOverlappingLines(
+      sub1.events,
+      sub2.events,
+      (line) => line.tStartMs,
+      getEnd
+    );
 
     var cues = [];
     for (var event of sub1.events) {
-      var targets = targetMap.get(event) || [findTarget(event)];
-      var text = this.joinTargetText(targets.filter(Boolean));
+      var text = this.joinTargetText(pairs.get(event));
       var prev = cues[cues.length - 1];
       var sameText = prev && (!text || !prev.text || text == prev.text);
       if (sameText && this.isJoinable(prev.event, event)) {

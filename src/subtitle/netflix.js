@@ -403,17 +403,14 @@ export default class Netflix extends BaseVideo {
     };
 
     // 두 자막을 같은 p에 br로 합쳐서 region 충돌 방지 (한 region에 stacked 표시)
-    for (const line1 of sub1) {
-      // pair with the most time-overlapping target line (shared with youtube.js
-      // via BaseVideo.findMostOverlappingLine — see it for the ranking rationale)
-      const line2 = this.findMostOverlappingLine(
-        line1.start,
-        line1.end,
-        sub2,
-        (l) => l.start,
-        (l) => l.end
-      );
-
+    const pairs = this.pairOverlappingLines(
+      sub1,
+      sub2,
+      (l) => l.start,
+      (l) => l.end
+    );
+    for (const [line1, targets] of pairs) {
+      const line2 = targets[0];
       if (line2) {
         const v1 = isRegionVertical(sub1Meta.xmlDoc, line1.region);
         const v2 = isRegionVertical(sub2Meta.xmlDoc, line2.region);
@@ -426,9 +423,9 @@ export default class Netflix extends BaseVideo {
           style: useSwap ? line2.style : line1.style,
           text: line1.text,
           originalP: line1.originalP,
-          text2: line2.text,
+          text2: targets.map((l) => l.text).join(" "),
           style2: line2.style,
-          originalP2: line2.originalP,
+          originalP2List: targets.map((l) => l.originalP).filter(Boolean),
         });
       } else {
         mergedSub.push(line1);
@@ -478,12 +475,15 @@ export default class Netflix extends BaseVideo {
       }
 
       // dual-sub: br + span2(번역언어 wrapper)로 두번째 언어 추가
-      if (sub.originalP2 || sub.text2) {
+      if (sub.originalP2List?.length || sub.text2) {
         p.appendChild(xmlDoc.createElement("br"));
         const span2 = xmlDoc.createElement("span");
         if (sub.style2) span2.setAttribute("style", sub.style2);
-        if (sub.originalP2) {
-          copyChildren(sub.originalP2, span2);
+        if (sub.originalP2List?.length) {
+          sub.originalP2List.forEach((originalP, i) => {
+            if (i) span2.appendChild(xmlDoc.createTextNode(" "));
+            copyChildren(originalP, span2);
+          });
         } else {
           span2.textContent = sub.text2;
         }

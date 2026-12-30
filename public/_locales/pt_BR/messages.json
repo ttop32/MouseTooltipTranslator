@@ -677,6 +677,18 @@
 	"Remove_all": {
 		"message": "Remover todas"
 	},
+	"This_cannot_be_undone": {
+		"message": "This cannot be undone"
+	},
+	"Cancel": {
+		"message": "Cancel"
+	},
+	"Close": {
+		"message": "Close"
+	},
+	"Translating": {
+		"message": "Translating"
+	},
 	"Import_CSV": {
 		"message": "Importar CSV"
 	},

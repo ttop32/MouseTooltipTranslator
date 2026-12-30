@@ -6,6 +6,7 @@ import TextUtil from "/src/util/text_util.js";
 import tippy, { sticky, hideAll } from "tippy.js";
 import { getRtlDir } from "/src/util/lang.js";
 import * as i18n from "/src/util/i18n.js";
+import { showNotice, hideNotice } from "/src/event/notice.js";
 
 var ocrHistory = {};
 var iFrames = {};
@@ -17,8 +18,6 @@ var requestTimeout = 1000 * 180;
 var pendingRequests = new Set();
 var overlayCleanups = [];
 var runningRegionOcr = 0;
-var ocrNotice;
-var ocrNoticeTimer;
 const textSimilarityThreshold = 0.8; // Threshold for text similarity
 var textLengthMultiplier = 7; // Multiplier for text length gap filtering
 
@@ -100,7 +99,7 @@ export function removeAllOcrEnv() {
   }
   resetOcrFrame();
   if (!runningRegionOcr) {
-    hideOcrNotice();
+    hideNotice();
   }
   removeOcrBlock();
   ocrHistory = {};
@@ -214,7 +213,7 @@ async function requestPaddleOcr(mainUrl, lang, base64Url) {
     var res = await postMessage(
       { type: "ocr", mainUrl, lang, base64Url, mode: "paddle" },
       ({ loaded, total }) =>
-        showOcrNotice(
+        showNotice(
           (i18n.getMessage("Downloading_OCR_Model") ||
             "Downloading PaddleOCR model...") +
             ` ${Math.floor((loaded / total) * 100)}%`
@@ -228,10 +227,10 @@ async function requestPaddleOcr(mainUrl, lang, base64Url) {
     console.log(err);
   }
   if (type === "ocrSuccess") {
-    hideOcrNotice();
+    hideNotice();
     return res;
   }
-  showOcrNotice(
+  showNotice(
     type === "ocrUnsupported"
       ? i18n.getMessage("OCR_Language_Unsupported") ||
           "PaddleOCR does not support this OCR language. Using Tesseract."
@@ -239,39 +238,6 @@ async function requestPaddleOcr(mainUrl, lang, base64Url) {
           "PaddleOCR could not be used. Using Tesseract.",
     5000
   );
-}
-
-function showOcrNotice(text, duration) {
-  if (!ocrNotice) {
-    ocrNotice = $("<div/>", {
-      class: "notranslate",
-      role: "status",
-      css: {
-        position: "fixed",
-        bottom: "16px",
-        left: "50%",
-        transform: "translateX(-50%)",
-        zIndex: 2147483647,
-        padding: "6px 14px",
-        borderRadius: "8px",
-        background: "rgba(15, 23, 42, 0.9)",
-        color: "#fff",
-        font: "500 13px/1.4 system-ui, sans-serif",
-        pointerEvents: "none",
-      },
-    }).appendTo(document.documentElement);
-  }
-  ocrNotice.text(text);
-  clearTimeout(ocrNoticeTimer);
-  if (duration) {
-    ocrNoticeTimer = setTimeout(hideOcrNotice, duration);
-  }
-}
-
-function hideOcrNotice() {
-  clearTimeout(ocrNoticeTimer);
-  ocrNotice?.remove();
-  ocrNotice = null;
 }
 
 async function requestOcrInit(lang, mode) {
@@ -341,7 +307,7 @@ async function showTooltipBoxes(img, textBoxList) {
 
   for (var textBox of filteredTextBoxList) {
     var { targetText, targetLang, isBroken } =
-      (await translateWithOCRVendor(textBox["text"])) || {};
+      (await translateOcrText(textBox["text"])) || {};
     var history = ocrResultHistory[img.src];
     if (!history?.includes(textBox)) {
       return; // ocr was reset while translating
@@ -626,18 +592,12 @@ function makeNormalMouseStyle(ele) {
   ele.style.cursor = "";
 }
 
-async function translateWithOCRVendor(text) {
-  var translatorVendor = setting["translatorVendor"];
-  if (translatorVendor !== "bing" && translatorVendor !== "google") {
-    translatorVendor = "google";
-  }
-
+async function translateOcrText(text) {
   return await util.requestTranslate(
     text,
     setting["translateSource"],
     setting["translateTarget"],
-    setting["translateReverseTarget"],
-    translatorVendor
+    setting["translateReverseTarget"]
   );
 }
 

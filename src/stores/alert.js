@@ -6,6 +6,8 @@ export const useAlertStore = defineStore("alert", {
       setting: "title",
       description: "description",
       isShowed: false,
+      confirmText: "",
+      onConfirm: null,
     };
   },
 
@@ -18,7 +20,20 @@ export const useAlertStore = defineStore("alert", {
     showPopupData(data) {
       this.showPopup(data.title, data.description);
     },
+    // ask before running onConfirm
+    showConfirm({ title, description, confirmText, onConfirm }) {
+      this.showPopup(title, description);
+      this.confirmText = confirmText;
+      this.onConfirm = onConfirm;
+    },
+    confirmPopup() {
+      var onConfirm = this.onConfirm;
+      this.hidePopup();
+      onConfirm?.();
+    },
     hidePopup() {
+      this.confirmText = "";
+      this.onConfirm = null;
       this.title = "";
       this.description = "";
       this.isShowed = false;
