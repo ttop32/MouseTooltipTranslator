@@ -27,7 +27,7 @@
 		"message": "LLM API Endpoint URL"
 	},
 	"LLM_Api_Key": {
-		"message": "LLM API Key"
+		"message": "LLM API Key (optional)"
 	},
 	"LLM_Model": {
 		"message": "LLM Model"
@@ -48,7 +48,7 @@
 		"message": "OCR Language"
 	},
 	"Detect_Subtitle": {
-		"message": "Detect Subtitle"
+		"message": "Detect Subtitles"
 	},
 	"KEYBOARD______________________________________": {
 		"message": "KEYBOARD                                      "
@@ -99,7 +99,7 @@
 		"message": "Toggle Extension When"
 	},
 	"TTS_Pause_Resume_When": {
-		"message": "TTS Pause Resume When"
+		"message": "TTS Pause/Resume When"
 	},
 	"GRAPHIC______________________________________": {
 		"message": "GRAPHIC                                      "
@@ -141,7 +141,7 @@
 		"message": "Below"
 	},
 	"Tooltip_Text_Align": {
-		"message": "Tooltip Text Align"
+		"message": "Tooltip Text Alignment"
 	},
 	"Tooltip_Background_Blur": {
 		"message": "Tooltip Background Blur"
@@ -162,10 +162,10 @@
 		"message": "Mouseover Text Highlight Colour"
 	},
 	"Ebook_Theme": {
-		"message": "Ebook Theme"
+		"message": "E-book Theme"
 	},
 	"Setting_Compact_mode": {
-		"message": "Setting Compact mode"
+		"message": "Compact Settings Mode"
 	},
 	"VOICE______________________________________": {
 		"message": "VOICE                                      "
@@ -183,19 +183,19 @@
 		"message": "Voice Target"
 	},
 	"Popup_in_Auto_Read": {
-		"message": "Popup in Auto Read"
+		"message": "Pop-up in Auto-Read"
 	},
 	"Voice_Repeat": {
 		"message": "Voice Repeat"
 	},
 	"Skip_Text_in_Parentheses_When_Reading": {
-		"message": "Skip Text in Parentheses When Reading"
+		"message": "Skip Text in Brackets When Reading"
 	},
 	"Voice_for_": {
 		"message": "Voice for "
 	},
 	"Voice_speed_for_": {
-		"message": "Voice speed for "
+		"message": "Voice Speed for "
 	},
 	"EXCLUDE______________________________________": {
 		"message": "EXCLUDE                                      "
@@ -216,7 +216,7 @@
 		"message": "Whitelist Website"
 	},
 	"Website_Target_Language": {
-		"message": "Website Target Language"
+		"message": "Per-Site Target Language (e.g. github.com=en)"
 	},
 	"Block_Current_Site": {
 		"message": "Block Current Site"
@@ -240,7 +240,7 @@
 		"message": "Secondary Mouseover Text Type"
 	},
 	"Mouseover_Pause_Subtitle": {
-		"message": "Mouseover Pause Subtitle"
+		"message": "Pause Video on Subtitle Mouseover"
 	},
 	"Show_Tooltip_While_Typing": {
 		"message": "Show Tooltip While Typing"
@@ -267,10 +267,10 @@
 		"message": "Tooltip Show Delay"
 	},
 	"Tooltip_Word_Dictionary": {
-		"message": "Tooltip Word Dictionary"
+		"message": "Tooltip Dictionary"
 	},
 	"Tooltip_Word_Dictionary_Source": {
-		"message": "Tooltip Word Dictionary Source"
+		"message": "Tooltip Dictionary Source"
 	},
 	"Fallback_Translator_Engine": {
 		"message": "Fallback Translator Engine"
@@ -291,7 +291,7 @@
 		"message": "Voice Panel Padding"
 	},
 	"Voice_Panel_Text_Align": {
-		"message": "Voice Panel Text Align"
+		"message": "Voice Panel Text Alignment"
 	},
 	"Voice_Panel_Source_Font_Size": {
 		"message": "Voice Panel Source Font Size"
@@ -321,16 +321,16 @@
 		"message": "BACKUP"
 	},
 	"Sync_Setting": {
-		"message": "Sync Setting"
+		"message": "Sync Settings Across Devices"
 	},
 	"Import_Setting": {
-		"message": "Import Setting"
+		"message": "Import Settings"
 	},
 	"Export_Setting": {
-		"message": "Export Setting"
+		"message": "Export Settings"
 	},
 	"Reset_Setting": {
-		"message": "Reset Setting"
+		"message": "Reset Settings"
 	},
 	"About______________________________________": {
 		"message": "About                                      "
@@ -345,13 +345,13 @@
 		"message": "PDF Viewer"
 	},
 	"Translate_local_PDF_file": {
-		"message": "Translate local PDF file"
+		"message": "Translate a local PDF file"
 	},
 	"Ebook_Reader": {
-		"message": "Ebook Reader"
+		"message": "E-book Reader"
 	},
 	"Translate_local_ebook_file": {
-		"message": "Translate local ebook file"
+		"message": "Translate a local e-book file"
 	},
 	"Twitter": {
 		"message": "Twitter"
@@ -369,7 +369,7 @@
 		"message": "Source code"
 	},
 	"Check_source_code_in_github": {
-		"message": "Check source code in github"
+		"message": "View source code on GitHub"
 	},
 	"Privacy_Policy": {
 		"message": "Privacy Policy"
@@ -381,7 +381,7 @@
 		"message": "Voice Panel"
 	},
 	"Translate_Voice": {
-		"message": "Translate Voice"
+		"message": "Translate voice"
 	},
 	"Review______________________________________": {
 		"message": "Review                                      "
@@ -390,7 +390,7 @@
 		"message": "Review this"
 	},
 	"Developer_love_criticism": {
-		"message": "Developer love criticism"
+		"message": "The developer loves constructive criticism"
 	},
 	"Coffee______________________________________": {
 		"message": "Coffee                                      "
@@ -399,7 +399,7 @@
 		"message": "Support this extension"
 	},
 	"Feed_a_coffee_to_the_extension_devs": {
-		"message": "Feed a coffee to the extension devs"
+		"message": "Buy the extension devs a coffee"
 	},
 	"Title______________________________________": {
 		"message": "Title                                      "
@@ -426,7 +426,7 @@
 		"message": "Mouseover"
 	},
 	"Mouseover_n_Select": {
-		"message": "Mouseover n Select"
+		"message": "Mouseover & Select"
 	},
 	"Follow": {
 		"message": "Follow"
@@ -444,7 +444,7 @@
 		"message": "Scale"
 	},
 	"Shift_away": {
-		"message": "Shift away"
+		"message": "Shift Away"
 	},
 	"Shift_toward": {
 		"message": "Shift towards"
@@ -480,19 +480,19 @@
 		"message": "Translated Text"
 	},
 	"Source_n_Translated": {
-		"message": "Source n Translated"
+		"message": "Source & Translated"
 	},
 	"Translated_n_Source": {
-		"message": "Translated n Source"
+		"message": "Translated & Source"
 	},
 	"Dual_Subtitle": {
-		"message": "Dual Subtitle"
+		"message": "Dual Subtitles"
 	},
 	"Target_Single_Subtitle": {
-		"message": "Target Single Subtitle"
+		"message": "Translated Subtitles Only"
 	},
 	"Source_Single_Subtitle": {
-		"message": "Source Single Subtitle"
+		"message": "Source Subtitles Only"
 	},
 	"Always": {
 		"message": "Always"
@@ -573,7 +573,7 @@
 		"message": "Delete"
 	},
 	"Clear": {
-		"message": "Clear"
+		"message": "Clear selection"
 	},
 	"selected": {
 		"message": "selected"
@@ -606,10 +606,10 @@
 		"message": "Highlight on page"
 	},
 	"Right_click_menu": {
-		"message": "Right click menu"
+		"message": "Right-click menu"
 	},
 	"Add_right_click_context_menu": {
-		"message": "Add right click context menu"
+		"message": "Add right-click context menu"
 	},
 	"Done": {
 		"message": "Done"
@@ -621,7 +621,7 @@
 		"message": "On Hover"
 	},
 	"On_Select_n_Hover": {
-		"message": "On Select n Hover"
+		"message": "On Select & Hover"
 	},
 	"Select_group_to_play": {
 		"message": "Select group to play"
@@ -630,43 +630,43 @@
 		"message": "No Group Selected"
 	},
 	"Check_groups_to_play": {
-		"message": "Check groups to play"
+		"message": "Tick groups to play"
 	},
 	"Flashcard_makes_cards_from_your_saved_words": {
-		"message": "Flashcard makes cards from your saved words"
+		"message": "Create flashcards from your saved words"
 	},
 	"Flashcard": {
 		"message": "Flashcard"
 	},
 	"Play_Flashcard": {
-		"message": "Play Flashcard"
+		"message": "Play Flashcards"
 	},
 	"Reset_progress": {
 		"message": "Reset progress"
 	},
 	"No_History_Data": {
-		"message": "No History Data"
+		"message": "No Saved Words"
 	},
 	"Today_play_is_completed": {
-		"message": "Today play is completed"
+		"message": "Today's session is complete"
 	},
 	"Try_on_next_day": {
-		"message": "Try on next day"
+		"message": "Try again tomorrow"
 	},
 	"No_more_card_to_learn_today": {
-		"message": "No more card to learn today"
+		"message": "No more cards to learn today"
 	},
 	"Add_more_history_data_to_play_with": {
-		"message": "Add more history data to play with"
+		"message": "Save more words to practise with"
 	},
 	"Finish": {
 		"message": "Finish"
 	},
 	"Today_Flashcards_are_Completed": {
-		"message": "Today Flashcards are Completed"
+		"message": "Today's Flashcards Are Complete"
 	},
 	"No_More_Card_Data": {
-		"message": "No More Card Data"
+		"message": "No More Cards"
 	},
 	"Show_Answer": {
 		"message": "Show Answer"
@@ -711,7 +711,7 @@
 		"message": "Mouse Tooltip Translator - PDF & Netflix YouTube dual subs"
 	},
 	"appDesc": {
-		"message": "Mouse Tooltip Translator translate mouseover text using google translate. Support OCR, TTS, manga translator & pdf translator."
+		"message": "Mouse Tooltip Translator translates mouseover text using Google Translate. Supports OCR, TTS, manga and PDF translation."
 	},
 	"Page_Translate_Mode": {
 		"message": "Page Translate Mode"
