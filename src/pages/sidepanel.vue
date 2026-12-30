@@ -11,7 +11,7 @@
       >
         <v-icon size="18">mdi-arrow-left</v-icon>
       </v-btn>
-      <v-toolbar-title class="text-subtitle-1 font-weight-bold ml-1 text-truncate">
+      <v-toolbar-title class="text-body-large font-weight-bold ml-1 text-truncate">
         {{ $t("Side_Panel") || "Mouse Tooltip Side Panel" }}
       </v-toolbar-title>
       <v-spacer></v-spacer>
@@ -126,7 +126,7 @@
 
         <v-card v-if="translatedText" variant="tonal" class="pa-3 mb-3">
           <div class="d-flex align-center justify-space-between mb-1">
-            <span class="text-caption font-weight-bold text-primary">Translation</span>
+            <span class="text-body-small font-weight-bold text-primary">Translation</span>
             <div class="d-flex ga-1">
               <v-btn icon size="x-small" variant="text" @click="speak(translatedText, targetLang)" title="Listen">
                 <v-icon size="16">mdi-volume-high</v-icon>
@@ -146,7 +146,7 @@
 
         <v-card v-if="aiResponse" variant="outlined" class="pa-3 mb-3">
           <div class="d-flex align-center justify-space-between mb-1">
-            <span class="text-caption font-weight-bold text-secondary">AI Response</span>
+            <span class="text-body-small font-weight-bold text-secondary">AI Response</span>
             <v-btn icon size="x-small" variant="text" @click="copyText(aiResponse)" title="Copy">
               <v-icon size="16">mdi-content-copy</v-icon>
             </v-btn>
@@ -184,7 +184,7 @@
           :dir="detectDir(historySearch, 'auto')"
           :class="['mb-2', 'sidepanel-input', { 'is-rtl': detectDir(historySearch, 'auto') === 'rtl' }]"
         />
-        <div v-if="!filteredHistory.length" class="text-medium-emphasis text-body-2 pa-4 text-center">
+        <div v-if="!filteredHistory.length" class="text-medium-emphasis text-body-medium pa-4 text-center">
           No matching history entries yet.
         </div>
         <v-card
@@ -195,13 +195,13 @@
         >
           <div
             :dir="detectDir(item.sourceText, item.sourceLang)"
-            :class="['text-body-2 font-weight-medium sidepanel-result', { 'is-rtl-text': detectDir(item.sourceText, item.sourceLang) === 'rtl' }]"
+            :class="['text-body-medium font-weight-medium sidepanel-result', { 'is-rtl-text': detectDir(item.sourceText, item.sourceLang) === 'rtl' }]"
           >
             {{ item.sourceText }}
           </div>
           <div
             :dir="detectDir(item.targetText, item.targetLang)"
-            :class="['text-body-2 text-primary mt-1 sidepanel-result', { 'is-rtl-text': detectDir(item.targetText, item.targetLang) === 'rtl' }]"
+            :class="['text-body-medium text-primary mt-1 sidepanel-result', { 'is-rtl-text': detectDir(item.targetText, item.targetLang) === 'rtl' }]"
           >
             {{ item.targetText }}
           </div>

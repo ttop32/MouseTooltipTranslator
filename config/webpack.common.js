@@ -1,6 +1,5 @@
 "use strict";
 
-const SizePlugin = require("size-plugin");
 const CopyWebpackPlugin = require("copy-webpack-plugin");
 const TerserPlugin = require("terser-webpack-plugin");
 const CssMinimizerPlugin = require("css-minimizer-webpack-plugin");
@@ -8,9 +7,9 @@ const MiniCssExtractPlugin = require("mini-css-extract-plugin");
 const { VueLoaderPlugin } = require("vue-loader");
 const { DefinePlugin } = require("webpack");
 const PATHS = require("./paths");
-const ComponentsPlugin = require("unplugin-vue-components/webpack").default;
-const AutoImportPlugin = require("unplugin-auto-import/webpack").default;
-const VueRouterPlugin = require("unplugin-vue-router/webpack");
+const ComponentsPlugin = require("unplugin-vue-components/webpack");
+const AutoImportPlugin = require("unplugin-auto-import/webpack");
+const VueRouterPlugin = require("vue-router/unplugin").default.webpack;
 
 const common = {
   entry: require("./entry"),
@@ -43,33 +42,17 @@ const common = {
   module: {
     rules: [
       {
-        test: /\.s(c|a)ss$/,
-        use: [
-          "vue-style-loader",
-          "css-loader",
-          {
-            loader: "sass-loader",
-            options: {
-              implementation: require("sass"),
-              sassOptions: {
-                indentedSyntax: true,
-              },
-            },
-          },
-        ],
-      },
-      {
         test: /\.vue$/,
         loader: "vue-loader",
       },
       {
-        test: /\.(png|woff|woff2|eot|ttf|svg)$/,
-        use: "url-loader?limit=25000",
+        test: /\.(woff|woff2|eot|ttf|svg)$/,
+        type: "asset",
+        parser: { dataUrlCondition: { maxSize: 25000 } },
       },
       {
         test: /\.css$/,
         use: [
-          "vue-style-loader",
           {
             loader: MiniCssExtractPlugin.loader,
             options: {
@@ -81,21 +64,15 @@ const common = {
       },
       {
         test: /\.(png|jpe?g|gif)$/i,
-        use: [
-          {
-            loader: "file-loader",
-            options: {
-              outputPath: "images",
-              name: "[name].[ext]",
-            },
-          },
-        ],
+        type: "asset/resource",
+        generator: { filename: "images/[name][ext]" },
       },
     ],
   },
   plugins: [
     new VueLoaderPlugin(),
-    new SizePlugin(),
+    // vuetify reads this without checking that process exists
+    new DefinePlugin({ "process.env.VITE_LOGGER_ENABLED": "undefined" }),
     new CopyWebpackPlugin({
       patterns: [
         {

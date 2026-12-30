@@ -4,7 +4,12 @@ import { normalizeLangCode } from "/src/util/lang.js";
 function describeError(error) {
   if (error?.response?.status) return `HTTP ${error.response.status}`;
   if (error?.name === "TimeoutError") return "timeout";
-  if (/failed to fetch|networkerror/i.test(error?.message)) return "network error";
+  if (
+    error?.name === "NetworkError" ||
+    /failed to fetch|networkerror/i.test(error?.message)
+  ) {
+    return "network error";
+  }
   return "";
 }
 

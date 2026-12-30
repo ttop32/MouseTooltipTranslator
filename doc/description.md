@@ -19,6 +19,22 @@ Mouseover Translate Any Language At Once
 English, Russian, Japanese, Chinese and so on
 
 # Change Log
+- 0.1.250
+  - Security: harden how page text, settings and image translation are handled on web pages. Updating is recommended
+  - Add PaddleOCR as an optional second OCR engine ("OCR Engine", Main tab; default stays Tesseract). It reads text over pictures and small vertical text better. The model (13-26MB) is downloaded from huggingface.co at first use and kept; languages it does not cover use Tesseract
+  - Update Tesseract to v7, image text is recognized noticeably faster
+  - Improve image OCR with Tesseract: small letters and letters over screentone or pictures (manga, webtoon) are recognized better, and only the most reliable translation is shown per speech bubble
+  - Fix YouTube dual subtitles using a wrong source language on dubbed videos (#372)
+  - Fix Netflix dual subtitles not appearing on plans that load subtitles from a different address
+  - Fix saved words disappearing when a word was saved while the word list was open, and settings being lost or overwritten when several pages were open
+  - Fix the first translation failing after the browser had been idle
+  - Fix read aloud waiting for a translation that never arrives; it now starts on its own (#391). A failing online voice falls back to the browser voice, and long sentences are no longer cut off
+  - Fix sentences in PDF being cut at the end of each line (#275)
+  - Fix excluded sites still showing tooltips inside embedded frames, and apply a changed exclude list to tabs that are already open (#197)
+  - Fix Papago, fix Yandex dropping text after "&", and use an engine again soon after a short failure instead of benching it. The tooltip now shows the reason of a failure such as `HTTP 403`
+  - Speech recognition now tells why it does not start (microphone blocked, unsupported browser, no connection) (#360)
+  - Remove GitHub Models from the LLM providers, the service no longer exists. Existing users move to the default provider
+  - Reduce unused files in the package, split large source files and update all libraries
 - 0.1.249
   - Security: the subtitle script injected on YouTube and Netflix accepted `postMessage` calls from any window and ran any method named in them, including one that issues a `fetch` (#375). It now only accepts messages posted by its own page, and only the one method the extension actually uses
   - Fix "Tooltip disappear duration" being ignored: the tooltip always waited for the hover delay before hiding. It now hides once the pointer rests off any text for the configured duration (#370)

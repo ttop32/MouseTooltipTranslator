@@ -16,82 +16,73 @@
     "watch-firefox": "web-ext run --source-dir=build --firefox=firefox"
   },
   "devDependencies": {
-    "@babel/preset-env": "^7.27.2",
+    "@babel/core": "^8.1.9",
+    "@babel/preset-env": "^8.1.5",
     "@mdi/font": "^7.4.47",
-    "@mdi/js": "^5.9.55",
-    "copy-webpack-plugin": "^6.4.1",
-    "cross-env": "^7.0.3",
-    "css-loader": "^5.2.7",
-    "css-minimizer-webpack-plugin": "^7.0.0",
-    "deepmerge": "^4.2.2",
-    "del-cli": "^5.0.0",
-    "file-loader": "^6.2.0",
-    "jest": "^30.0.2",
-    "mini-css-extract-plugin": "^0.10.1",
-    "npm-build-zip": "^1.0.4",
-    "sass": "^1.32.7",
-    "sass-loader": "^11.0.1",
-    "size-plugin": "^1.2.0",
-    "unplugin-auto-import": "^0.17.5",
-    "unplugin-vue-components": "^0.26.0",
-    "unplugin-vue-router": "^0.8.3",
-    "url-loader": "^4.1.1",
-    "vue-loader": "^17.2.2",
-    "vue-style-loader": "^4.1.3",
-    "vue-template-compiler": "^0.1.0",
-    "web-ext": "^8.3.0",
-    "webpack": "^5.74.0",
-    "webpack-cli": "^5.0.1",
-    "webpack-ext-reloader": "^1.1.12",
-    "webpack-merge": "^5.7.3"
+    "@vue/devtools-api": "^8.2.1",
+    "copy-webpack-plugin": "^14.0.0",
+    "css-loader": "^7.1.5",
+    "css-minimizer-webpack-plugin": "^8.0.0",
+    "del-cli": "^8.0.1",
+    "jest": "^30.5.2",
+    "mini-css-extract-plugin": "^2.10.2",
+    "npm-build-zip": "^2.0.1",
+    "terser-webpack-plugin": "^5.6.1",
+    "unplugin-auto-import": "^21.1.0",
+    "unplugin-vue-components": "^32.1.0",
+    "vue-loader": "^17.4.2",
+    "web-ext": "^10.10.0",
+    "webpack": "^5.114.5",
+    "webpack-cli": "^8.0.0",
+    "webpack-ext-reloader": "^2.0.1",
+    "webpack-merge": "^6.0.1"
   },
   "dependencies": {
-    "@mswjs/interceptors": "^0.26.8",
-    "async-wait-until": "^2.0.12",
-    "bcp-47": "^2.0.0",
-    "cheerio": "^1.0.0-rc.12",
-    "crypto-js": "^4.2.0",
-    "delay": "^6.0.0",
-    "franc": "^6.2.0",
-    "he": "^1.2.0",
+    "@mswjs/interceptors": "^0.45.16",
+    "async-wait-until": "^2.0.31",
+    "bcp-47": "^3.0.1",
+    "cheerio": "^1.2.0",
+    "delay": "^7.0.0",
+    "he": "^2.0.0",
     "is-url": "^1.2.4",
-    "iso-639-3": "^3.0.1",
-    "jquery": "^4.0.0-beta",
-    "ky": "^1.0.1",
+    "jquery": "^4.1.0",
+    "ky": "^2.3.0",
     "lodash": "^4.18.1",
-    "maska": "^2.1.10",
+    "maska": "^3.3.0",
     "match-url-wildcard": "^0.0.5",
-    "memoizee": "^0.4.15",
+    "memoizee": "^0.4.19",
     "onnxruntime-web": "^1.31.1",
-    "pinia": "^2.1.7",
-    "source-map-support": "^0.5.21",
+    "pinia": "^4.1.1",
     "tesseract.js": "^7.0.0",
     "textfit": "^2.4.0",
-    "throttle-debounce": "^5.0.0",
     "tippy.js": "^6.3.7",
     "typeface-roboto": "^1.1.13",
-    "uuid": "^9.0.0",
-    "vue": "^3.3.4",
-    "vue-router": "^4.3.0",
-    "vuetify": "^3.11.5",
-    "webextension-polyfill": "^0.10.0",
-    "whatwg-fetch": "^3.6.18",
-    "window-post-message-proxy": "^0.2.6"
+    "uuid": "^14.0.3",
+    "vue": "^3.5.48",
+    "vue-router": "^5.7.7",
+    "vuetify": "^4.4.2",
+    "webextension-polyfill": "^0.12.0",
+    "window-post-message-proxy": "^0.3.0"
   },
   "jest": {
     "transform": {
-      "^.+\\.js$": "babel-jest"
+      "^.+\\.m?js$": "babel-jest"
     },
     "moduleFileExtensions": [
       "js",
       "json"
     ],
     "moduleNameMapper": {
-      "^/src/(.*)$": "<rootDir>/src/$1"
+      "^/src/(.*)$": "<rootDir>/src/$1",
+      "^@mswjs/interceptors$": "<rootDir>/node_modules/@mswjs/interceptors/lib/browser/index.js",
+      "^@mswjs/interceptors/(XMLHttpRequest|fetch)$": "<rootDir>/node_modules/@mswjs/interceptors/lib/browser/interceptors/$1/web.js"
+    },
+    "globals": {
+      "self": {}
     },
     "testEnvironment": "node",
     "transformIgnorePatterns": [
-      "/node_modules/(?!ky|another-library)/"
+      "/node_modules/(?!ky|rettime|@mswjs|another-library)/"
     ]
   }
 }

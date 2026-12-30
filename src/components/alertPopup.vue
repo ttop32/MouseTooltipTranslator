@@ -1,7 +1,7 @@
 <template>
   <v-card v-if="isShowed" class="popupContainer">
     <v-toolbar color="blue" dark>
-      <v-card-title class="text-subtitle-1 grey lighten-2">
+      <v-card-title class="text-body-large grey lighten-2">
         {{ title }}
       </v-card-title>
     </v-toolbar>

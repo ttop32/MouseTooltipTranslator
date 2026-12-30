@@ -3,7 +3,7 @@
     <!-- top nav bar -->
     <v-toolbar color="primary" dark density="comfortable">
       <v-toolbar-title
-        class="text-subtitle-1 ml-3 font-weight-bold text-truncate"
+        class="text-body-large ml-3 font-weight-bold text-truncate"
         style="flex: 1 1 auto; min-width: 0;"
       >
         {{ remainSettingDesc["appName"] }}
@@ -99,7 +99,7 @@
               cover
             >
               <div class="d-flex align-end h-100 pa-3" style="background: linear-gradient(transparent, rgba(0,0,0,0.55));">
-                <div class="text-h6 font-weight-bold text-white">
+                <div class="text-title-large font-weight-bold text-white">
                   {{ remainSettingDesc["appName"] || "Mouse Tooltip Translator" }}
                 </div>
               </div>
@@ -177,13 +177,13 @@
               class="compact-input"
               hide-details="auto"
             >
-              <template v-slot:item="{ props, item }">
+              <template v-slot:item="{ props, internalItem: item }">
                 <v-list-item
                   v-bind="props"
                   :style="{ fontFamily: item.raw.value || 'inherit' }"
                 ></v-list-item>
               </template>
-              <template v-slot:selection="{ item }">
+              <template v-slot:selection="{ internalItem: item }">
                 <span :style="{ fontFamily: item.raw.value || 'inherit' }">{{ item.title }}</span>
               </template>
             </v-autocomplete>
@@ -212,7 +212,7 @@
               v-model="setting[optionName]"
               :label="option.description"
               variant="underlined"
-              v-maska:[options]
+              v-maska="options"
               class="compact-input"
               hide-details="auto"
             >
@@ -352,7 +352,7 @@
     <v-dialog v-model="showWhatsNew" max-width="600" scrollable>
       <v-card>
         <v-card-title class="d-flex align-center">
-          <span class="text-h6">🎉 {{ whatsNewTitle }}</span>
+          <span class="text-title-large">🎉 {{ whatsNewTitle }}</span>
           <v-spacer></v-spacer>
           <v-btn icon variant="text" @click="showWhatsNew = false">
             <v-icon>mdi-close</v-icon>
@@ -371,7 +371,7 @@
         </v-card-text>
         <v-divider></v-divider>
         <v-card-actions class="d-flex flex-column pa-4">
-          <div class="text-body-2 mb-2 text-center">
+          <div class="text-body-medium mb-2 text-center">
             This extension is free & open-source. Please consider supporting it 💚
           </div>
           <v-btn

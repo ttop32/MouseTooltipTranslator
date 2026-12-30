@@ -97,10 +97,10 @@
             @click="handleDifficulty(buttonData.difficulty)"
             :height="70"
           >
-            <v-row>
+            <v-row no-gutters>
               {{ nextInterval[key]?.interval }}
             </v-row>
-            <v-row>
+            <v-row no-gutters>
               <span> {{ buttonData.name }} </span>
             </v-row>
           </v-btn>
@@ -119,7 +119,7 @@
           @click="showTarget"
           :height="70"
         >
-          <v-row class="text-uppercase">{{ showAnswerText }}</v-row>
+          <v-row no-gutters class="text-uppercase">{{ showAnswerText }}</v-row>
         </v-btn>
       </v-row>
     </v-bottom-sheet>

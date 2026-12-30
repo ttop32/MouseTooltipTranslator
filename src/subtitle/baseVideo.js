@@ -1,3 +1,4 @@
+import "./polyfill.js";
 import { BatchInterceptor } from "@mswjs/interceptors";
 import { XMLHttpRequestInterceptor } from "@mswjs/interceptors/XMLHttpRequest";
 import { FetchInterceptor } from "@mswjs/interceptors/fetch";
@@ -45,7 +46,7 @@ export default class BaseVideo {
   // Intercept BOTH XHR and fetch: recent YouTube requests the timedtext caption
   // over fetch, which an XHR-only interceptor silently missed, so the dual
   // subtitle was never assembled (only the native single line showed). The same
-  // "request" + request.respondWith() contract applies to both interceptors.
+  // "request" + controller.respondWith() contract applies to both interceptors.
   static interceptor = new BatchInterceptor({
     name: "mtt-subtitle-interceptor",
     interceptors: [
@@ -253,7 +254,7 @@ export default class BaseVideo {
     }
     this.interceptorLoaded = true;
     this.applyInterceptor();
-    this.interceptor.on("request", async ({ request, requestId }) => {
+    this.interceptor.on("request", async ({ request, controller }) => {
       if (!this.captionRequestPattern.test(request.url)) {
         return;
       }
@@ -321,7 +322,7 @@ export default class BaseVideo {
           }
         }
 
-        request.respondWith(new Response(JSON.stringify(responseSub)));
+        controller.respondWith(new Response(JSON.stringify(responseSub)));
       } catch (error) {
         console.log(error);
         // a throw before the source track parsed means the source fetch itself
@@ -329,18 +330,18 @@ export default class BaseVideo {
         if (!sub1) {
           this.markSubtitleFailed(request.url);
         }
-        this.respondSourceOnly(request, sub1);
+        this.respondSourceOnly(controller, sub1);
       }
     });
   }
   // Answer with the untranslated track we already parsed. Responding with
   // something is what keeps the player from hanging on its own request.
-  static respondSourceOnly(request, sub1) {
+  static respondSourceOnly(controller, sub1) {
     if (!sub1) {
       return; // nothing parsed yet: let the original request hit the network
     }
     try {
-      request.respondWith(new Response(JSON.stringify(sub1)));
+      controller.respondWith(new Response(JSON.stringify(sub1)));
     } catch (error) {
       console.log(error);
     }

@@ -12,7 +12,7 @@
       </v-btn>
     </BackHeader>
     <div class="scroll-container">
-      <v-col cols="auto">
+      <div class="pa-3">
         <v-btn
           size="x-large"
           class="text-white mb-4"
@@ -22,7 +22,7 @@
           @click="playGame"
           >{{ playButtonTitle }}</v-btn
         >
-      </v-col>
+      </div>
 
       <div class="subheading text-center">
         <span v-for="(cardLen, key, index) in playProgressList" :key="key">

@@ -22,7 +22,7 @@ import "typeface-roboto/index.css"; //font for vuetify
 import "@mdi/font/css/materialdesignicons.css"; // Ensure you are using css-loader
 import "vuetify/dist/vuetify.min.css"; //vuetify css
 // input mask
-import { vMaska } from "maska";
+import { vMaska } from "maska/vue";
 
 import SettingUtil from "/src/util/setting_util.js";
 import * as i18n from "/src/util/i18n.js";

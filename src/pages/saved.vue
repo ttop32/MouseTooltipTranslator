@@ -24,7 +24,7 @@
           variant="underlined"
           hide-details
         ></v-select>
-        <span class="saved-count text-caption text-medium-emphasis">
+        <span class="saved-count text-body-small text-medium-emphasis">
           {{ savedList.length.toLocaleString() }} /
           {{ maxSaved.toLocaleString() }}
         </span>
@@ -44,7 +44,7 @@
 
       <!-- bulk action bar (shown when rows are selected) -->
       <div v-if="selected.length" class="saved-bulk px-4 py-1">
-        <span class="text-caption">{{ selected.length }} {{ $t("selected") }}</span>
+        <span class="text-body-small">{{ selected.length }} {{ $t("selected") }}</span>
         <v-select
           :model-value="null"
           :items="groupSelectOptions"
