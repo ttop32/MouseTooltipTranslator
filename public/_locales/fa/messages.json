@@ -712,5 +712,53 @@
 	},
 	"appDesc": {
 		"message": "TOOLTIP TOOLTIP مترجم ترجمه متن ماوس با استفاده از Google Translate. Support OCR, TTS, manga translator & pdf translator."
+	},
+	"Page_Translate_Mode": {
+		"message": "حالت ترجمه کل صفحه"
+	},
+	"Bilingual": {
+		"message": "دوزبانه (پاراگراف‌به‌پاراگراف)"
+	},
+	"Replace": {
+		"message": "جایگزینی متن اصلی"
+	},
+	"Region_OCR_When": {
+		"message": "کلید OCR ناحیه دلخواه"
+	},
+	"Side_Panel": {
+		"message": "پنل کناری (Side Panel)"
+	},
+	"Use_Neural_TTS": {
+		"message": "استفاده از Neural TTS"
+	},
+	"Neural_TTS_Endpoint": {
+		"message": "آدرس API موتور Neural TTS"
+	},
+	"Neural_TTS_Api_Key": {
+		"message": "کلید API موتور Neural TTS"
+	},
+	"Neural_TTS_Model": {
+		"message": "مدل Neural TTS"
+	},
+	"Neural_TTS_Voice": {
+		"message": "صدای Neural TTS"
+	},
+	"Pin_Tooltip_With_Actions": {
+		"message": "ثابت ماندن بالن ترجمه با دکمه‌های کپی و صوت"
+	},
+	"UI_Font_Family": {
+		"message": "فونت رابط کاربری افزونه"
+	},
+	"UI_Navigation_Layout": {
+		"message": "چیدمان منوی تب‌ها"
+	},
+	"Wrap_Pills": {
+		"message": "ردیفی چندخطی (همه تب‌ها)"
+	},
+	"Vertical_Sidebar": {
+		"message": "منوی کناری عمودی"
+	},
+	"Classic_Tabs": {
+		"message": "تب‌های افقی کلاسیک"
 	}
 }
