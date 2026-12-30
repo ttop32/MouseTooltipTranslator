@@ -277,3 +277,14 @@ test("netflix keeps every translated line and pairs only lines of the same time"
     ["[door creaks]", undefined],
   ]);
 });
+
+test("netflix intercepts before the player is ready to ask for its subtitle", async () => {
+  Netflix.interceptorLoaded = false;
+  Netflix.interceptor = { apply() {}, on: jest.fn(), dispose() {} };
+  Netflix.setting = { detectSubtitle: "dualsub" };
+  Netflix.getPlayer = () => undefined;
+  Netflix.activateCaption("https://www.netflix.com/watch/1");
+  const intercepted = Netflix.interceptor.on.mock.calls.length;
+  Netflix.activateCaption("https://www.netflix.com/browse"); // stops the wait
+  expect(intercepted).toBe(1);
+});

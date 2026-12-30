@@ -40,11 +40,11 @@ export default class Netflix extends BaseVideo {
       this.killIntercept();
       return;
     }
+    // the player asks for its subtitle as soon as it is ready
+    await this.interceptCaption();
     await this.waitPlayerReady(isStale); //wait player load
     if (isStale()) return;
-    // get video lang
 
-    await this.interceptCaption(); // start caption intercept
     await this.wait(3000); //wait for 3s
     await this.waitUntil(() => isStale() || this.getVideoId());
     if (isStale()) return;
@@ -439,10 +439,14 @@ export default class Netflix extends BaseVideo {
   static encodeMergedSubtitles(subMeta) {
     var xmlDoc = subMeta.xmlDoc;
     var subtitles = subMeta.subtitles;
+    // same namespace as the original lines: otherwise their <br> is written as
+    // <tt:br>, which the player does not know
+    const createElement = (name) =>
+      xmlDoc.createElementNS(xmlDoc.documentElement.namespaceURI, name);
     const body = xmlDoc.getElementsByTagName("body")[0];
     let div = body.getElementsByTagName("div")[0];
     if (!div) {
-      div = xmlDoc.createElement("div");
+      div = createElement("div");
       body.appendChild(div);
     }
 
@@ -458,7 +462,7 @@ export default class Netflix extends BaseVideo {
     };
 
     subtitles.forEach((sub, idx) => {
-      const p = xmlDoc.createElement("p");
+      const p = createElement("p");
       p.setAttribute("xml:id", `subtitle${idx + 1}`);
       p.setAttribute("begin", `${sub.start}t`);
       p.setAttribute("end", `${sub.end}t`);
@@ -469,15 +473,15 @@ export default class Netflix extends BaseVideo {
       if (sub.originalP) {
         copyChildren(sub.originalP, p);
       } else {
-        const span = xmlDoc.createElement("span");
+        const span = createElement("span");
         span.textContent = sub.text;
         p.appendChild(span);
       }
 
       // dual-sub: br + span2(번역언어 wrapper)로 두번째 언어 추가
       if (sub.originalP2List?.length || sub.text2) {
-        p.appendChild(xmlDoc.createElement("br"));
-        const span2 = xmlDoc.createElement("span");
+        p.appendChild(createElement("br"));
+        const span2 = createElement("span");
         if (sub.style2) span2.setAttribute("style", sub.style2);
         if (sub.originalP2List?.length) {
           sub.originalP2List.forEach((originalP, i) => {

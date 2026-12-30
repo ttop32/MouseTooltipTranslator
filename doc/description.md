@@ -50,6 +50,7 @@ English, Russian, Japanese, Chinese and so on
   - Add a search box to the settings, and show one language at a time in the Voice tab
   - Dual subtitles follow the font color set in YouTube
   - Fix Netflix dual subtitles not appearing on plans that load subtitles from a different address
+  - Fix Netflix dual subtitles sometimes showing one language only when a title is opened from the Netflix menu, and two speakers being joined on one line
   - Fix saved words disappearing when a word was saved while the word list was open, and settings being lost or overwritten when several pages were open
   - Fix the first translation failing after the browser had been idle
   - Fix read aloud waiting for a translation that never arrives; it now starts on its own (#391). A failing online voice falls back to the browser voice, and long sentences are no longer cut off
