@@ -3,7 +3,7 @@
 		"message": "ОСНОВНЫЕ                                      "
 	},
 	"MAIN": {
-		"message": "ГЛАВНАЯ"
+		"message": "ОСНОВНЫЕ"
 	},
 	"Mouse_Tooltip_Translator": {
 		"message": "Переводчик контекста мышью"
@@ -189,10 +189,10 @@
 		"message": "Повтор озвучки"
 	},
 	"Skip_Text_in_Parentheses_When_Reading": {
-		"message": "Skip Text in Parentheses When Reading"
+		"message": "Пропускать текст в скобках при чтении"
 	},
 	"Voice_for_": {
-		"message": "Голосовой синтезатор для "
+		"message": "Голос: "
 	},
 	"Voice_speed_for_": {
 		"message": "Скорость речи для "
@@ -288,7 +288,7 @@
 		"message": "Отображаемый текст в голосовой панели"
 	},
 	"Voice_Panel_Padding": {
-		"message": "Размер отступа голосовой панели"
+		"message": "Отступ в голосовой панели"
 	},
 	"Voice_Panel_Text_Align": {
 		"message": "Тип выравнивания текста в голосовой панели"
@@ -333,13 +333,13 @@
 		"message": "Сброс настроек"
 	},
 	"About______________________________________": {
-		"message": "О программе                                      "
+		"message": "О расширении                                      "
 	},
 	"How_to_use": {
 		"message": "Инструкция"
 	},
 	"Check_how_to_use_this_extension": {
-		"message": "Изучить инструкцию по использованию расширения"
+		"message": "Узнать, как пользоваться расширением"
 	},
 	"PDF_Viewer": {
 		"message": "Просмотр PDF-файла"
@@ -375,7 +375,7 @@
 		"message": "Политика конфиденциальности"
 	},
 	"User_privacy_policy": {
-		"message": "Политика конфиденциальности пользователей"
+		"message": "Политика конфиденциальности пользователя"
 	},
 	"Voice_Panel": {
 		"message": "Голосовая панель"
@@ -387,7 +387,7 @@
 		"message": "Оценить                                      "
 	},
 	"Review_this": {
-		"message": "Оценить работу данного расширения"
+		"message": "Оценить расширение"
 	},
 	"Developer_love_criticism": {
 		"message": "Разработчик любит конструктивную критику"
@@ -537,10 +537,10 @@
 		"message": "Правый Shift"
 	},
 	"Meta_Left": {
-		"message": "Левая клавиша Windows"
+		"message": "Левая Meta (Win / ⌘)"
 	},
 	"Meta_Right": {
-		"message": "Правая клавиша Windows"
+		"message": "Правая Meta (Win / ⌘)"
 	},
 	"Click_Left": {
 		"message": "Клик левой кнопкой мыши"
@@ -645,7 +645,7 @@
 		"message": "Сбросить прогресс"
 	},
 	"No_History_Data": {
-		"message": "Нет данных истории"
+		"message": "Нет сохранённых слов"
 	},
 	"Today_play_is_completed": {
 		"message": "Повторение на сегодня завершено"
@@ -657,10 +657,10 @@
 		"message": "На сегодня карточек больше нет"
 	},
 	"Add_more_history_data_to_play_with": {
-		"message": "Добавьте больше слов в историю"
+		"message": "Сохраните больше слов для повторения"
 	},
 	"Finish": {
-		"message": "Готово"
+		"message": "Завершено"
 	},
 	"Today_Flashcards_are_Completed": {
 		"message": "Карточки на сегодня пройдены"
@@ -693,7 +693,7 @@
 		"message": "Изучение"
 	},
 	"About": {
-		"message": "О программе"
+		"message": "О расширении"
 	},
 	"Translator": {
 		"message": "Переводчик"
@@ -712,5 +712,53 @@
 	},
 	"appDesc": {
 		"message": "Переводчик контекста мышью переводит текст при наведении, используя Google Переводчик. Поддерживает OCR, TTS, перевод манги и PDF."
+	},
+	"Page_Translate_Mode": {
+		"message": "Page Translate Mode"
+	},
+	"Bilingual": {
+		"message": "Bilingual"
+	},
+	"Replace": {
+		"message": "Replace"
+	},
+	"Region_OCR_When": {
+		"message": "Region OCR When"
+	},
+	"Side_Panel": {
+		"message": "Side Panel"
+	},
+	"Use_Neural_TTS": {
+		"message": "Use Neural TTS"
+	},
+	"Neural_TTS_Endpoint": {
+		"message": "Neural TTS Endpoint"
+	},
+	"Neural_TTS_Api_Key": {
+		"message": "Neural TTS Api Key"
+	},
+	"Neural_TTS_Model": {
+		"message": "Neural TTS Model"
+	},
+	"Neural_TTS_Voice": {
+		"message": "Neural TTS Voice"
+	},
+	"Pin_Tooltip_With_Actions": {
+		"message": "Pin Tooltip With Actions"
+	},
+	"UI_Font_Family": {
+		"message": "UI Font Family"
+	},
+	"UI_Navigation_Layout": {
+		"message": "UI Navigation Layout"
+	},
+	"Wrap_Pills": {
+		"message": "Multi-Row Pills"
+	},
+	"Vertical_Sidebar": {
+		"message": "Vertical Sidebar"
+	},
+	"Classic_Tabs": {
+		"message": "Classic Tabs"
 	}
 }
