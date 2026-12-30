@@ -1,5 +1,5 @@
 <template>
-  <v-toolbar color="primary" dark dense>
+  <v-toolbar color="surface" density="compact" border="b">
     <v-btn v-if="!hideBack" icon @click="$router.go(-1)">
       <v-icon>mdi-chevron-left</v-icon>
     </v-btn>

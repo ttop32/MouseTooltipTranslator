@@ -618,7 +618,7 @@ export var settingDict = {
     settingTab: "graphic",
   },
   uiNavLayout: {
-    default: "wrap",
+    default: "sidebar",
     i18nKey: "UI_Navigation_Layout",
     optionList: uiNavLayoutList,
     settingTab: "graphic",

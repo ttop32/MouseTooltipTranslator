@@ -44,6 +44,7 @@ English, Russian, Japanese, Chinese and so on
   - Speech recognition now tells why it does not start (microphone blocked, unsupported browser, no connection) (#360)
   - Add LLM providers: DeepSeek, Mistral AI, Kimi, GLM (Z.ai), Atlas Cloud (contributed by [binyangzhu000-sudo](https://github.com/binyangzhu000-sudo), #382), Rapid-MLX for local models (contributed by [raullenchai](https://github.com/raullenchai), #392), MartLLM (contributed by [al-global-tech](https://github.com/al-global-tech), #395), Voight (contributed by [Seenfinity](https://github.com/Seenfinity), #396) and LLM Hub (contributed by [wans10](https://github.com/wans10), #397)
   - Remove GitHub Models from the LLM providers, the service no longer exists. If it was selected, the provider changes to "Custom"
+  - Redesign the settings page: all menus in a sidebar, on/off switches, changed settings marked with a reset button, and better keyboard use and contrast
   - Localization updated via Crowdin
   - Reduce unused files in the package, split large source files and update all libraries, including a security update of lodash (contributed by [anupamme](https://github.com/anupamme), #368)
 - 0.1.249

@@ -47,13 +47,13 @@ const vuetify = createVuetify({
     themes: {
       dark: {
         colors: {
-          primary: "#0D47A1", // Darker blue for primary color
-          secondary: "#424242", // Customize secondary color
+          primary: "#7CB3F5",
+          secondary: "#BDBDBD",
         },
       },
       light: {
         colors: {
-          primary: "#2196F3", // Brighter blue for primary color in light theme
+          primary: "#1A73E8",
           secondary: "#424242",
         },
       },
@@ -70,6 +70,9 @@ const vuetify = createVuetify({
   try {
     const setting = await SettingUtil.loadSetting();
     await i18n.loadUiLanguage(setting["uiLanguage"]);
+    if (setting["uiLanguage"] && setting["uiLanguage"] !== "auto") {
+      vuetify.locale.current.value = SettingUtil.parseLocaleLang(setting["uiLanguage"]);
+    }
   } catch (e) {
     console.log(e);
   }

@@ -1,10 +1,12 @@
 <template>
   <div class="shortcut-builder-row">
     <v-text-field
-      :model-value="recording ? 'Press key or combo (Esc to cancel)...' : displayLabel"
+      :model-value="recording ? 'Press keys (Esc cancels)' : displayLabel"
       :label="label"
       readonly
-      variant="underlined"
+      variant="plain"
+      density="compact"
+      persistent-placeholder
       class="compact-input"
       hide-details="auto"
       :color="recording ? 'primary' : undefined"
@@ -17,8 +19,7 @@
         <v-btn
           v-if="!recording"
           size="x-small"
-          variant="tonal"
-          color="primary"
+          variant="text"
           class="mr-1"
           @click.stop="startRecording"
           title="Record shortcut"
@@ -108,6 +109,11 @@ export default {
           e.preventDefault();
           this.startRecording();
         }
+        return;
+      }
+      // leave Tab to keyboard navigation
+      if (e.code === "Tab") {
+        this.stopRecording();
         return;
       }
       e.preventDefault();

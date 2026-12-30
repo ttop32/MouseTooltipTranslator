@@ -1,6 +1,6 @@
 <template>
   <popupWindow>
-    <v-toolbar color="primary" dark density="compact">
+    <v-toolbar color="surface" density="compact" border="b">
       <v-btn
         icon
         size="x-small"

@@ -1,7 +1,8 @@
 <template>
   <popupWindow>
+    <div class="settings-page">
     <!-- top nav bar -->
-    <v-toolbar color="primary" dark density="comfortable">
+    <v-toolbar color="surface" height="48" class="settings-header">
       <v-toolbar-title
         class="text-body-large ml-3 font-weight-bold text-truncate"
         style="flex: 1 1 auto; min-width: 0;"
@@ -28,7 +29,7 @@
           v-model="currentTab"
           center-active
           show-arrows
-          slider-color="red"
+          slider-color="primary"
           class="custom-tabs"
           @wheel="onTabWheel"
         >
@@ -45,10 +46,11 @@
         :key="tabId"
         type="button"
         :class="['wrap-nav-pill', { active: currentTab === tabId }]"
+        :aria-current="currentTab === tabId ? 'page' : undefined"
         @click="currentTab = tabId"
       >
         <v-icon size="14" class="mr-1">{{ getTabIcon(tabId) }}</v-icon>
-        <span>{{ tabName }}</span>
+        <span class="nav-label">{{ tabName }}</span>
       </button>
     </div>
 
@@ -61,10 +63,11 @@
           type="button"
           :title="tabName"
           :class="['sidebar-nav-item', { active: currentTab === tabId }]"
+          :aria-current="currentTab === tabId ? 'page' : undefined"
           @click="currentTab = tabId"
         >
           <v-icon size="18">{{ getTabIcon(tabId) }}</v-icon>
-          <span class="sidebar-nav-label">{{ tabName }}</span>
+          <span class="nav-label">{{ tabName }}</span>
         </button>
       </nav>
 
@@ -124,18 +127,31 @@
           <v-list-item
             v-for="(option, optionName) in (tabItems[tabId] || {})"
             :key="optionName"
-            :flat="!option.onClick"
-            @click="option.onClick ? option.onClick() : null"
+            :link="option.optionType == 'button'"
+            @click="runOption(option)"
             class="compact-list-item"
             v-show="!option.visibleWhen || option.visibleWhen(setting)"
           >
-          <div class="setting-item">
-            <div class="left-space" :class="!isDefaultSetting(optionName) ? 'modified' : ''"></div>
-            <v-lazy style="flex: 1;">
+          <div class="setting-item" :class="{ modified: !isDefaultSetting(optionName) }">
+            <v-lazy min-height="40" class="setting-field">
+
+            <v-switch
+              v-if="isToggle(option)"
+              :model-value="setting[optionName]"
+              @update:model-value="updateSetting(optionName, $event)"
+              :label="option.description"
+              true-value="true"
+              false-value="false"
+              color="primary"
+              density="compact"
+              inset
+              hide-details
+              class="setting-switch"
+            />
 
             <!-- searchable autocomplete for large non-numeric dropdowns (languages, voices, engines) -->
             <v-autocomplete
-              v-if="(!option.optionType || option.optionType == 'multipleSelect') && isSearchableSelect(option)"
+              v-else-if="(!option.optionType || option.optionType == 'multipleSelect') && isSearchableSelect(option)"
               :model-value="setting[optionName]"
               @update:model-value="$event != null && updateSetting(optionName, $event)"
               :items="wrapTitleValueJson(option.optionList, optionName)"
@@ -144,9 +160,12 @@
               :chips="option.optionType == 'multipleSelect'"
               :closable-chips="option.optionType == 'multipleSelect'"
               auto-select-first
-              variant="underlined"
+              variant="plain"
+              density="compact"
+              persistent-placeholder
               class="compact-input"
               hide-details="auto"
+              @focusin="$event.target.select?.()"
             >
             </v-autocomplete>
 
@@ -160,7 +179,9 @@
               :multiple="option.optionType == 'multipleSelect'"
               :chips="option.optionType == 'multipleSelect'"
               :closable-chips="option.optionType == 'multipleSelect'"
-              variant="underlined"
+              variant="plain"
+              density="compact"
+              persistent-placeholder
               class="compact-input"
               hide-details="auto"
             >
@@ -173,9 +194,12 @@
               :items="wrapTitleValueJson(option.optionList, optionName)"
               :label="option.description"
               auto-select-first
-              variant="underlined"
+              variant="plain"
+              density="compact"
+              persistent-placeholder
               class="compact-input"
               hide-details="auto"
+              @focusin="$event.target.select?.()"
             >
               <template v-slot:item="{ props, internalItem: item }">
                 <v-list-item
@@ -200,7 +224,9 @@
               chips
               multiple
               closable-chips
-              variant="underlined"
+              variant="plain"
+              density="compact"
+              persistent-placeholder
               class="compact-input"
               hide-details="auto"
             >
@@ -211,7 +237,9 @@
               v-else-if="option.optionType == 'colorPicker'"
               v-model="setting[optionName]"
               :label="option.description"
-              variant="underlined"
+              variant="plain"
+              density="compact"
+              persistent-placeholder
               v-maska="options"
               class="compact-input"
               hide-details="auto"
@@ -219,10 +247,12 @@
               <template v-slot:append>
                 <v-menu v-model="option.menu" :close-on-content-click="false">
                   <template v-slot:activator="{ props }">
-                    <div
-                      :style="swatchStyle(option, optionName)"
+                    <button
+                      type="button"
+                      :style="{ '--swatch': setting[optionName] }"
+                      :aria-label="option.description"
                       v-bind="props"
-                      class="ma-1"
+                      class="color-swatch"
                     />
                   </template>
                   <v-card>
@@ -242,7 +272,9 @@
               :type="option.inputType || 'text'"
               :placeholder="option.placeholder || ''"
               :readonly="!!option.readonlyWhen && option.readonlyWhen(setting)"
-              variant="underlined"
+              variant="plain"
+              density="compact"
+              persistent-placeholder
               class="compact-input"
               hide-details="auto"
               :hint="option.hintWhen?.(setting) || ''"
@@ -258,7 +290,9 @@
                 v-model="setting[optionName]"
                 :label="option.description"
                 :items="llmAvailableModels"
-                variant="underlined"
+                variant="plain"
+              density="compact"
+              persistent-placeholder
                 class="compact-input"
                 hide-details="auto"
                 style="flex:1;"
@@ -266,6 +300,7 @@
               <v-btn
                 icon
                 size="small"
+                variant="text"
                 :loading="llmModelsFetching"
                 @click="fetchLlmModels"
                 title="Fetch models from endpoint"
@@ -281,19 +316,24 @@
               :label="option.description"
             />
 
-            <v-list-item-title v-else-if="option.optionType == 'button'" class="button-item" @click="option.onClickFuncName ? this[option.onClickFuncName]() : null">
-              <v-icon size="20" :color="option.color" class="mr-3">{{ option.icon }}</v-icon>
+            <v-list-item-title v-else-if="option.optionType == 'button'" class="button-item">
+              <v-icon size="20" :color="option.color" class="me-3">{{ option.icon }}</v-icon>
               {{ option.description }}
             </v-list-item-title>
 
 
             
             </v-lazy>
-            <div class="right-space">
-              <div v-if="!isDefaultSetting(optionName)">
-                <v-icon @click="updateSetting(optionName, defaultSettings[optionName])" class="reset-icon">mdi-restore</v-icon>
-              </div>
-            </div>
+            <v-btn
+              v-if="!isDefaultSetting(optionName)"
+              icon="mdi-restore"
+              size="x-small"
+              variant="text"
+              class="reset-button"
+              :title="remainSettingDesc.Default"
+              :aria-label="`${remainSettingDesc.Default}: ${option.description}`"
+              @click.stop="updateSetting(optionName, defaultSettings[optionName])"
+            />
           </div>
 
           </v-list-item>
@@ -304,6 +344,7 @@
 
         
       </v-tabs-window>
+    </div>
     </div>
 
 
@@ -352,9 +393,8 @@
     <v-dialog v-model="showWhatsNew" max-width="600" scrollable>
       <v-card>
         <v-card-title class="d-flex align-center">
-          <span class="text-title-large">🎉 {{ whatsNewTitle }}</span>
-          <v-spacer></v-spacer>
-          <v-btn icon variant="text" @click="showWhatsNew = false">
+          <span class="whats-new-title">🎉 {{ whatsNewTitle }}</span>
+          <v-btn icon variant="text" aria-label="Close" @click="showWhatsNew = false">
             <v-icon>mdi-close</v-icon>
           </v-btn>
         </v-card-title>
@@ -472,6 +512,7 @@ var remainSettingDesc = {
   Voice_for_: i18n.getMessage("Voice_for_"),
   Voice_speed_for_: i18n.getMessage("Voice_speed_for_"),
   Support_this_extension: i18n.getMessage("Support_this_extension"),
+  Default: i18n.getMessage("Default"),
 };
 
 var langPriorityOptionList = [
@@ -615,7 +656,7 @@ export default {
     ...mapState(useSettingStore, ["setting", "waitSettingLoad"]),
     ...mapState(useAlertStore, ["showPopup"]),
     navLayout() {
-      return this.setting?.uiNavLayout || "wrap";
+      return this.setting?.uiNavLayout || "sidebar";
     },
     settingWrapper() {
       return Object.assign({}, this.setting);
@@ -730,6 +771,12 @@ export default {
     },
 
 
+    isToggle(option) {
+      return (
+        !option.optionType &&
+        Object.values(option.optionList || {}).sort().join() === "false,true"
+      );
+    },
     isSearchableSelect(option) {
       const entries = Object.entries(option?.optionList || {});
       if (entries.length <= 10) return false;
@@ -749,6 +796,7 @@ export default {
         EXCLUDE: "mdi-filter-off-outline",
         ADVANCED: "mdi-cog-outline",
         SPEECH: "mdi-microphone-outline",
+        BACKUP: "mdi-backup-restore",
         ABOUT: "mdi-information-outline",
       };
       return icons[tabId] || "mdi-dots-horizontal";
@@ -977,20 +1025,16 @@ export default {
         voiceTabOption
       );
     },
-    swatchStyle(value, name) {
-      const color = this.setting[name];
-      const menu = value.menu;
-      return {
-        "box-shadow": "rgba(0, 0, 0, 0.35) 0px 5px 15px",
-        backgroundColor: color,
-        cursor: "pointer",
-        height: "30px",
-        width: "30px",
-        borderRadius: menu ? "50%" : "4px",
-        transition: "border-radius 200ms ease-in-out",
-      };
+    runOption(option) {
+      if (option.onClickFuncName) {
+        this[option.onClickFuncName]();
+      } else {
+        option.onClick?.();
+      }
     },
     isDefaultSetting(optionName) {
+      // defaults load a moment after the settings
+      if (!Object.keys(this.defaultSettings).length) return true;
       var def = this.defaultSettings[optionName];
       // per-language speed defaults to "default" (follow main speed), so don't
       // flag it as modified / show a reset icon when it's at "default"
@@ -1062,14 +1106,27 @@ export default {
 };
 </script>
 <style scoped>
-.scroll-container {
+.settings-page {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+.settings-header {
+  flex: none;
+  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+.main-layout-shell {
+  display: flex;
   flex: 1;
-  width: 100%;
+  min-height: 0;
+}
+.main-layout-shell .scroll-container {
+  flex: 1;
   min-width: 0;
-  height: calc(100vh - 112px);
+  height: auto;
 }
 .about-tab-content {
-  padding: 8px 10px 16px;
+  padding: 12px;
 }
 
 .custom-tabs :deep(.v-tab) {
@@ -1078,152 +1135,190 @@ export default {
   padding: 0 8px;
 }
 
-.compact-list-item {
-  padding-inline-start: 0 !important;
-  padding-inline-end: 0 !important;
-  min-height: 18px !important;
-  padding-top: 1px !important;
-  padding-bottom: 0px !important;
+/* tab names are stored in capitals */
+.nav-label {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.nav-label,
+.custom-tabs :deep(.v-btn__content) {
+  display: inline-block;
+  text-transform: lowercase;
+}
+.nav-label::first-letter,
+.custom-tabs :deep(.v-btn__content)::first-letter {
+  text-transform: uppercase;
 }
 
+.compact-list-item {
+  min-height: 0 !important;
+  padding: 0 !important;
+}
+.compact-list-item + .compact-list-item {
+  border-top: 1px solid rgba(var(--v-border-color), 0.08);
+}
 .setting-item {
   display: flex;
-  margin: 16px 0;
-
-  .left-space {
-    margin: 0 8px;
-    border: 2px solid yellow;
-    opacity: 0;
-  }
-
-  .right-space {
-    width: 40px;
-    margin: 0 10px 0 0;
-    display: flex;
-    justify-content: flex-end;
-    align-items: center;
-  }
-
-  .modified {
-    opacity: 0.5;
-  }
-
-  .reset-icon {
-    padding: 16px;
-    background-color: #ffffff11;
-    border-radius: 50%;
-  }
-
-  .reset-icon:hover {
-    background-color: #ffffff55;
-  }
-}
-
-/* action rows (import/export/reset, block/allow site): keep them quiet so they
-   blend with the underlined select rows instead of standing out as big colored
-   buttons */
-.button-item {
-  display: flex;
   align-items: center;
-  flex: 1;
-  font-size: 0.875rem;
-  font-weight: 400;
-  cursor: pointer;
-  opacity: 0.85;
+  gap: 4px;
+  padding: 6px 12px 6px 14px;
+  border-inline-start: 3px solid transparent;
 }
-
-.button-item:hover {
+.setting-item.modified {
+  border-inline-start-color: rgb(var(--v-theme-primary));
+}
+.setting-item:focus-within {
+  box-shadow: inset 0 0 0 2px rgb(var(--v-theme-primary));
+}
+.compact-mode .setting-item {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.setting-field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+.setting-field :deep(.v-label) {
+  font-size: 0.8rem !important;
+}
+.setting-field :deep(.v-field-label--floating) {
+  --v-field-label-scale: 1;
+  top: 0;
+  transform: none;
+}
+.setting-field :deep(.v-field__input) {
+  min-height: 40px;
+  padding-top: 18px;
+  padding-bottom: 0;
+  font-size: 0.875rem;
+}
+.compact-mode .setting-field :deep(.v-field__input) {
+  min-height: 36px;
+  padding-top: 16px;
+}
+.setting-field :deep(.v-messages__message) {
+  line-height: 1.4;
+  hyphens: none;
+}
+.setting-field :deep(.v-field__append-inner) {
+  align-items: center;
+  padding-top: 0;
+}
+.setting-switch :deep(.v-switch__track) {
+  width: 38px;
+  min-width: 38px;
+  height: 22px;
+}
+.setting-switch :deep(.v-switch__thumb) {
+  width: 16px;
+  height: 16px;
+  background: #fff;
+  transform: none;
+}
+.setting-switch :deep(.v-selection-control--dirty .v-switch__track) {
+  opacity: 1;
+}
+.v-theme--dark .setting-switch :deep(.v-selection-control--dirty .v-switch__thumb) {
+  background: #121212;
+}
+.setting-switch :deep(.v-selection-control) {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+}
+.setting-switch :deep(.v-label) {
+  flex: 1;
+  padding-inline-start: 0;
+  font-size: 0.875rem !important;
+  opacity: 1;
+}
+.reset-button {
+  flex: none;
+  opacity: 0.6;
+}
+.reset-button:hover {
   opacity: 1;
 }
 
-/* compact mode (#220): shrink the big per-row spacing so many more settings fit
-   on one screen. The 16px top/bottom margin is the dominant gap between rows. */
-.compact-mode .setting-item {
-  margin: 3px 0;
+.color-swatch {
+  width: 28px;
+  height: 28px;
+  margin: 4px;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.4);
+  border-radius: 6px;
+  background:
+    linear-gradient(var(--swatch), var(--swatch)),
+    repeating-conic-gradient(#bbb 0 25%, #fff 0 50%) 0 0 / 10px 10px;
+}
+.whats-new-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 1rem;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.button-item {
+  display: flex;
+  align-items: center;
+  font-size: 0.875rem;
+  cursor: pointer;
 }
 
 .wrap-nav-bar {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 4px;
   padding: 8px 10px;
-  background: rgba(var(--v-theme-surface-variant), 0.22);
   border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
-.wrap-nav-pill {
+.wrap-nav-pill,
+.sidebar-nav-item {
   display: inline-flex;
   align-items: center;
-  padding: 4px 9px;
-  border-radius: 999px;
-  border: 1px solid rgba(var(--v-border-color), 0.25);
+  border: none;
+  border-radius: 8px;
   background: transparent;
   color: inherit;
-  font-size: 0.72rem;
-  font-weight: 500;
   cursor: pointer;
-  transition: all 0.15s ease;
 }
-.wrap-nav-pill:hover {
-  background: rgba(var(--v-theme-primary), 0.12);
-}
-.wrap-nav-pill.active {
-  background: rgb(var(--v-theme-primary));
-  color: #ffffff;
-  border-color: rgb(var(--v-theme-primary));
-}
-
-.main-layout-shell {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-}
-.main-layout-shell.has-sidebar {
-  height: calc(100vh - 56px);
+.wrap-nav-pill {
+  padding: 5px 9px;
+  font-size: 0.75rem;
 }
 .sidebar-nav-rail {
-  width: 72px;
-  flex-shrink: 0;
   display: flex;
+  flex: none;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px 4px;
-  border-inline-end: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  background: rgba(var(--v-theme-surface-variant), 0.16);
+  gap: 2px;
+  width: 76px;
+  padding: 8px 6px;
   overflow-y: auto;
+  border-inline-end: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
 .sidebar-nav-item {
-  display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 7px 4px;
-  border-radius: 8px;
-  border: none;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-.sidebar-nav-item:hover {
-  background: rgba(var(--v-theme-primary), 0.12);
-}
-.sidebar-nav-item.active {
-  background: rgb(var(--v-theme-primary));
-  color: #ffffff;
-}
-.sidebar-nav-label {
-  font-size: 0.62rem;
+  gap: 3px;
+  padding: 8px 2px;
+  font-size: 0.68rem;
   line-height: 1.15;
   text-align: center;
-  word-break: break-word;
 }
-.scroll-container.layout-wrap {
-  flex: 1;
-  height: calc(100vh - 134px);
+.wrap-nav-pill:hover,
+.sidebar-nav-item:hover {
+  background: rgba(var(--v-theme-on-surface), 0.06);
 }
-.scroll-container.layout-sidebar {
-  flex: 1;
-  height: calc(100vh - 56px);
+.wrap-nav-pill.active,
+.sidebar-nav-item.active {
+  background: rgba(var(--v-theme-primary), 0.16);
+  color: rgb(var(--v-theme-primary));
+  font-weight: 600;
+}
+.v-theme--light .wrap-nav-pill.active,
+.v-theme--light .sidebar-nav-item.active {
+  color: #1558b0;
 }
 </style>

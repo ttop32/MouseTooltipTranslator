@@ -1,7 +1,7 @@
 <template>
   <v-card v-if="isShowed" class="popupContainer">
-    <v-toolbar color="blue" dark>
-      <v-card-title class="text-body-large grey lighten-2">
+    <v-toolbar color="surface" density="compact">
+      <v-card-title class="text-body-large">
         {{ title }}
       </v-card-title>
     </v-toolbar>
@@ -12,7 +12,7 @@
     <v-divider></v-divider>
     <v-card-actions>
       <v-spacer></v-spacer>
-      <v-btn color="blue" text @click="hidePopup()"> close </v-btn>
+      <v-btn color="primary" variant="text" @click="hidePopup()"> close </v-btn>
     </v-card-actions>
   </v-card>
 </template>

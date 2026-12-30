@@ -7,13 +7,14 @@
     closable
     close-label="Close Alert"
     :title="alertTitle"
-    style="min-height: 90px;"
+    density="compact"
+    class="ma-2"
   >
     {{ alertSubtitle }}
     <template v-slot:append>
       <v-btn
         variant="tonal"
-        style="position: absolute; bottom: 10px; right: 10px;"
+        size="small"
         @click="handleClick(alertUrl)"
       >
         {{ buttonText }}
@@ -83,4 +84,9 @@ export default {
   },
 };
 </script>
-<style></style>
+<style scoped>
+:deep(.v-alert-title) {
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+</style>
