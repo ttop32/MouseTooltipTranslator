@@ -142,6 +142,10 @@ export default class DOMSubtitleVideo extends BaseVideo {
         this.setting
       );
       if (this.lastText !== text) return;
+      if (result?.isBroken) {
+        this.applyTranslation(el, text, text, false);
+        return;
+      }
       const translated = result?.targetText || text;
       this.cache.set(cacheKey, translated);
       this.applyTranslation(el, text, translated, isDual);

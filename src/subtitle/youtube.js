@@ -57,10 +57,14 @@ export default class Youtube extends BaseVideo {
     ) {
       return;
     }
-    this.activeVideoId = this.getVideoId(url);
+    this.activeVideoId = this.isEmbedWithoutId(url) ? "" : this.getVideoId(url);
     //wait until the player moved on to this video, not just any loaded video
     await this.waitUntil(() => isStale() || this.checkPlayerReady());
     if (isStale()) return;
+    if (!this.activeVideoId) {
+      this.activeVideoId = this.getPlayerApi().get(0).getVideoData().video_id;
+      url = `${this.baseUrl}/embed/${this.activeVideoId}`;
+    }
     //get video lang
     var { lang, tlang } = await this.guessVideoLang(url);
     if (isStale()) return;
@@ -78,7 +82,10 @@ export default class Youtube extends BaseVideo {
   static getPlayerApi() {
     // the page can hold several players (main, shorts, hover preview)
     return $(this.playerApiSelector).filter(
-      (index, ele) => ele.getVideoData?.()?.video_id == this.activeVideoId
+      (index, ele) => {
+        var videoId = ele.getVideoData?.()?.video_id;
+        return this.activeVideoId ? videoId == this.activeVideoId : videoId;
+      }
     );
   }
   static checkPlayerReady() {
@@ -435,6 +442,15 @@ export default class Youtube extends BaseVideo {
   }
   static isEmbed(url) {
     return url.includes(`${this.baseUrl}/embed`);
+  }
+  // playlist and live embeds name no video in their url
+  static isEmbedWithoutId(url) {
+    return (
+      this.isEmbed(url) &&
+      ["", undefined, "videoseries", "live_stream"].includes(
+        this.getVideoId(url)
+      )
+    );
   }
   static getVideoId(url) {
     return this.getUrlParam(url)?.["v"] || this.getUrlParam(url)?.[2]; //2 for shorts and embed

@@ -134,7 +134,7 @@ export default class Netflix extends BaseVideo {
         ) {
           var mergedXml = await this.withDeadline(
             (async () => {
-              var sub2 = await this.requestSubtitleWithReset(targetLang);
+              var sub2 = await this.requestSubtitleWithReset(targetLang, videoId);
               var mergedSub = this.mergeSubtitles(sub1, sub2);
               return mergedSub ? this.encodeMergedSubtitles(mergedSub) : null;
             })(),
@@ -198,15 +198,20 @@ export default class Netflix extends BaseVideo {
     } finally {
       // restore in finally: this used to be skipped whenever requestTrack threw
       // or timed out, which left the viewer watching the translated track
-      this.setTextTrack(prevSub);
+      if (this.getVideoId() == videoId) {
+        this.setTextTrack(prevSub);
+      }
     }
   }
 
   static async requestTrack(lang, videoId) {
     var videoId = videoId || this.getVideoId();
-    console.log(videoId)
     if (this.sub?.[videoId]?.[lang]) {
       return this.sub?.[videoId]?.[lang];
+    }
+    // the viewer moved to another title: leave its tracks alone
+    if (this.getVideoId() != videoId) {
+      return null;
     }
     var subList = this.getTrackList();
     var offTrack = this.getOffTrack();

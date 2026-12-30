@@ -60,6 +60,9 @@ export default class NeuralTTS extends EngineTTS {
     }
 
     const contentType = response.headers.get("content-type") || "audio/mpeg";
+    if (/json|text\//i.test(contentType)) {
+      throw new Error(`Neural TTS returned ${contentType} instead of audio`);
+    }
     const arrayBuffer = await response.arrayBuffer();
     const base64 = arrayBufferToBase64(arrayBuffer);
     const dataUrl = `data:${contentType.split(";")[0]};base64,${base64}`;

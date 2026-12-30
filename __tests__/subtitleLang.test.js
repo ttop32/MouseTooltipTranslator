@@ -9,9 +9,10 @@ jest.mock("webextension-polyfill", () => ({ runtime: { id: null } }), {
   virtual: true,
 });
 jest.mock("/src/translator/translateCaller.js", () => ({
-  translate: async ({ text, targetLang }) => ({
-    targetText: `${targetLang}:${text}`,
-  }),
+  translate: async ({ text, targetLang }) =>
+    global.mockBroken
+      ? { targetText: "google is broken", isBroken: true }
+      : { targetText: `${targetLang}:${text}` },
 }));
 
 const Netflix = require("../src/subtitle/netflix.js").default;
@@ -58,4 +59,29 @@ test("dom subtitles do not reuse a translation of another target language", asyn
   await show("ja");
   await show("ko");
   expect(shown).toEqual(["ko:Bonjour", "ja:Bonjour", "ko:Bonjour"]);
+});
+
+test("dom subtitles retry a line whose translation failed", async () => {
+  const shown = [];
+  Arte.applyTranslation = (el, original, translated) => shown.push(translated);
+  Arte.setting = { detectSubtitle: "dualsub", translateTarget: "ko" };
+  Arte.lastText = "Merci";
+  for (global.mockBroken of [true, false]) {
+    Arte.translateInPlace({ replaceChildren() {} }, "Merci");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  expect(shown).toEqual(["Merci", "ko:Merci"]);
+});
+
+test("netflix leaves the next title's tracks alone", async () => {
+  const setTextTrack = jest.fn();
+  Netflix.sub = {};
+  Netflix.getPlayer = () => ({
+    getMovieId: () => 2,
+    getTimedTextTrack: () => ({ bcp47: "en" }),
+    getTimedTextTrackList: () => [{ bcp47: "ko", trackId: "ko", isImageBased: false }],
+    setTextTrack,
+  });
+  expect(await Netflix.requestSubtitleWithReset("ko", "1")).toBeNull();
+  expect(setTextTrack).not.toHaveBeenCalled();
 });

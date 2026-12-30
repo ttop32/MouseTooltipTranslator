@@ -105,6 +105,7 @@ var listenText = "";
 // The handler only arms this timer and returns, so the paired AltRight is
 // processed well inside the window.
 const CTRL_VERIFICATION_DELAY = 20;
+var isComboSpeechOn = false;
 var pendingControlLeftTimer = null;
 //tooltip core======================================================================
 
@@ -402,12 +403,16 @@ function checkMouseTargetIsTooltip() {
 
 //tooltip show hide logic=========================================================
 function showTooltip(text, preserveAutoReaderHighlight = false) {
-  if (prevTooltipText != text) {
+  var isNewText = prevTooltipText != text;
+  if (isNewText) {
     hideTooltip(true, preserveAutoReaderHighlight);
   }
   prevTooltipText = text;
   cancelRemoveTooltipContainer();
   checkTooltipContainerInit();
+  if (isNewText) {
+    setTooltipPosition(clientX, clientY, true);
+  }
   tooltip?.setContent(text);
   tooltip?.show();
 }
@@ -883,6 +888,7 @@ function handleKeydown(e) {
     if (matchShortcutEvent(item.binding, e)) {
       e.preventDefault();
       if (!e.repeat) {
+        isComboSpeechOn = item.action == "keySpeechRecognition";
         dispatchAction(item.action);
       }
       return;
@@ -893,6 +899,11 @@ function handleKeydown(e) {
 }
 
 function handleKeyup(e) {
+  // hold-to-talk with a combo ends as soon as any of its keys is released
+  if (isComboSpeechOn) {
+    isComboSpeechOn = false;
+    speech.stopSpeechRecognition();
+  }
   releaseKeydownList(e.code);
 }
 
@@ -908,7 +919,10 @@ function handleMouseKeyDown(e) {
 // reaches the page (links/buttons keep working); the tooltip reappears on the
 // next mouse move.
 function dismissTooltipOnClick(e) {
-  if (tooltip?.popper?.contains?.(e.target)) {
+  if (
+    setting["tooltipStickyBox"] === "true" &&
+    tooltip?.popper?.contains?.(e.target)
+  ) {
     return;
   }
   var key = mouseKeyMap[e.button];
@@ -1390,7 +1404,7 @@ function setMouseStatus(e) {
   clientY = e.clientY;
   mouseTarget = e.target;
 }
-function setTooltipPosition(x, y) {
+function setTooltipPosition(x, y, moveSticky = false) {
   // top-right mode keeps the tooltip pinned at the corner, so don't track the mouse (#43)
   if (setting["tooltipPosition"] == "topright") {
     tooltipContainer?.css("transform", "none");
@@ -1398,7 +1412,11 @@ function setTooltipPosition(x, y) {
   }
   // Pinned tooltip mode: keep the balloon fixed in place while visible so the
   // user can move the mouse onto it and click Copy / Source / Speak buttons.
-  if (setting["tooltipStickyBox"] === "true" && tooltip?.state?.isVisible) {
+  if (
+    !moveSticky &&
+    setting["tooltipStickyBox"] === "true" &&
+    tooltip?.state?.isVisible
+  ) {
     return;
   }
   tooltipContainer?.css("transform", `translate(${x}px,${y}px)`);

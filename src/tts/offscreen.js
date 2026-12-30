@@ -46,6 +46,11 @@ async function handleMessage(request, sender, sendResponse) {
 
 function playAudio({ source, rate = 1.0, volume = 1.0, timestamp }) {
   return new Promise(async (resolve, reject) => {
+    // a slow response must not cut off speech that was requested after it
+    if (Number(timestamp) < stopTtsTimestamp) {
+      resolve();
+      return;
+    }
     try {
       isUserPaused = false;
       audioResolve = resolve;
@@ -53,6 +58,7 @@ function playAudio({ source, rate = 1.0, volume = 1.0, timestamp }) {
       audio.volume = volume;
       audio.playbackRate = rate;
       audio.onended = () => finishAudio();
+      audio.onerror = () => finishAudio();
       // a user pause must NOT end the play promise (queue would advance and we
       // couldn't resume); only a real stop ends it (#124).
       audio.onpause = () => {

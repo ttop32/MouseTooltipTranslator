@@ -21,6 +21,7 @@ const SKIP_TAGS = new Set([
 
 const BLOCK_SELECTOR =
   "p, li, h1, h2, h3, h4, h5, h6, blockquote, td, th, figcaption, dt, dd";
+const CONTROL_SELECTOR = "button, [role='button'], select, textarea";
 const BILINGUAL_CLASS = "mtt-bilingual-block";
 const BILINGUAL_STYLE_ID = "mtt-bilingual-style";
 
@@ -99,13 +100,26 @@ function isInsideSkippedContainer(el) {
   return false;
 }
 
-function isInline(node) {
+function isInline(node, cache) {
   if (node.nodeType !== Node.ELEMENT_NODE) return true;
-  const display = getComputedStyle(node).display;
-  return (
-    /^(inline|ruby|contents)/.test(display) &&
-    !node.querySelector(`div, ${BLOCK_SELECTOR}`)
-  );
+  if (!cache.has(node)) {
+    // hidden elements count as inline so they don't split a sentence
+    const inline =
+      /^(inline|ruby|contents|none)/.test(getComputedStyle(node).display) &&
+      !node.querySelector(`div, ${BLOCK_SELECTOR}`);
+    cache.set(node, inline);
+  }
+  return cache.get(node);
+}
+
+// text the reader sees, without form controls
+function getVisibleText(node) {
+  if (node.nodeType === Node.TEXT_NODE) return node.nodeValue;
+  if (node.nodeType !== Node.ELEMENT_NODE) return "";
+  if (node.tagName === "BR") return " ";
+  if (node.matches(`script, style, noscript, ${CONTROL_SELECTOR}`)) return "";
+  if (getComputedStyle(node).display === "none") return "";
+  return Array.from(node.childNodes, getVisibleText).join("");
 }
 
 // One item per run of inline siblings, so text next to a nested list or placed
@@ -113,36 +127,37 @@ function isInline(node) {
 function collectBilingualBlocks() {
   const blocks = [];
   const seen = new Set();
+  const inlineCache = new Map();
   for (const node of collectTextNodes()) {
-    if (node.parentElement.closest("button, [role='button'], option")) continue;
+    if (node.parentElement.closest(CONTROL_SELECTOR)) continue;
     let top = node;
-    while (top.parentElement !== document.body && isInline(top.parentElement)) {
+    while (
+      top.parentElement !== document.body &&
+      isInline(top.parentElement, inlineCache)
+    ) {
       top = top.parentElement;
     }
     if (seen.has(top)) continue;
+    seen.add(top);
     if (top.parentElement.checkVisibility?.() === false) continue;
 
-    let start = top;
-    let end = top;
-    while (start.previousSibling && isInline(start.previousSibling)) {
-      start = start.previousSibling;
-      seen.add(start);
+    const run = [top];
+    let sibling = top;
+    while ((sibling = sibling.previousSibling) && isInline(sibling, inlineCache)) {
+      run.push(sibling);
+      seen.add(sibling);
     }
-    while (end.nextSibling && isInline(end.nextSibling)) {
-      end = end.nextSibling;
-      seen.add(end);
+    run.reverse();
+    sibling = top;
+    while ((sibling = sibling.nextSibling) && isInline(sibling, inlineCache)) {
+      run.push(sibling);
+      seen.add(sibling);
     }
 
-    const range = document.createRange();
-    range.setStartBefore(start);
-    range.setEndAfter(end);
-    const content = range.cloneContents();
-    content.querySelectorAll("script, style, noscript").forEach((el) => el.remove());
-    content.querySelectorAll("br").forEach((el) => el.replaceWith(" "));
-    const text = content.textContent.replace(/\s+/g, " ").trim();
+    const text = run.map(getVisibleText).join("").replace(/\s+/g, " ").trim();
     // Skip pure numbers/punctuation
     if (text.length < 2 || !/[\p{L}]/u.test(text)) continue;
-    blocks.push({ end, text });
+    blocks.push({ end: run[run.length - 1], text });
   }
   return blocks;
 }

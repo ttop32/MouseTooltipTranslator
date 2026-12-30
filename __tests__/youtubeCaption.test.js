@@ -86,6 +86,17 @@ describe("youtube caption language", () => {
     expect(langs(other)).toEqual([]);
   });
 
+  test.each(["/videoseries?list=PL1", "?listType=playlist&list=PL1", "/live_stream?channel=C1"])(
+    "turns captions on for embed%s, which has no video id",
+    async (path) => {
+      const player = addPlayer("C");
+      meta.C = tracks("asr:ja");
+      Youtube.activateCaption(`https://www.youtube.com/embed${path}`);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(langs(player)).toEqual(["ja"]);
+    }
+  );
+
   test("without auto-generated captions picks a track that exists", async () => {
     meta = {
       ja: tracks("ko", "ja"),

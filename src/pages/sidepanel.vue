@@ -256,6 +256,7 @@ export default {
       loadingTranslate: false,
       loadingAi: false,
       historySearch: "",
+      latestHistory: null,
     };
   },
   computed: {
@@ -282,7 +283,7 @@ export default {
       return Object.entries(langList).map(([title, value]) => ({ title, value }));
     },
     filteredHistory() {
-      const list = this.setting?.historyList || [];
+      const list = this.latestHistory || this.setting?.historyList || [];
       const q = (this.historySearch || "").trim().toLowerCase();
       const filtered = q
         ? list.filter(
@@ -302,8 +303,19 @@ export default {
       },
     },
   },
+  created() {
+    browser.storage.onChanged.addListener(this.onStorageChanged);
+  },
+  beforeUnmount() {
+    browser.storage.onChanged.removeListener(this.onStorageChanged);
+  },
   methods: {
     getRtlDir,
+    onStorageChanged(changes, area) {
+      if (area === "local" && changes.historyList) {
+        this.latestHistory = changes.historyList.newValue || [];
+      }
+    },
     detectDir(text, langCode) {
       return detectTextDirection(text, langCode);
     },

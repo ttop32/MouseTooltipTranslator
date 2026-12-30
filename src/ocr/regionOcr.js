@@ -207,7 +207,7 @@ export function startRegionOcr(setting) {
 }
 
 async function runRegionCaptureAndOcr(rect, setting) {
-  showResultCard(rect, { loading: true });
+  closeRegionOcrResult();
 
   // Wait two animation frames so the overlay is fully repainted out before capture
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -221,6 +221,8 @@ async function runRegionCaptureAndOcr(rect, setting) {
       return;
     }
 
+    // shown only now, so the card itself is not captured
+    showResultCard(rect, { loading: true });
     const croppedDataUrl = await cropImageDataUrl(captureRes.dataUrl, rect);
     const ocrText = await recognizeBase64Region(croppedDataUrl, setting);
     if (!ocrText || !ocrText.trim()) {

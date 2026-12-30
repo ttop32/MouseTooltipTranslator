@@ -10,7 +10,7 @@
       :color="recording ? 'primary' : undefined"
       :focused="recording"
       @click="startRecording"
-      @keydown.prevent.stop="onKeyDown"
+      @keydown="onKeyDown"
       @blur="stopRecording"
     >
       <template #append-inner>
@@ -101,7 +101,16 @@ export default {
       this.$emit("update:modelValue", "null");
     },
     onKeyDown(e) {
-      if (!this.recording) return;
+      if (!this.recording) {
+        if (e.code === "Enter" || e.code === "Space") {
+          e.preventDefault();
+          this.startRecording();
+        }
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.repeat) return;
       if (e.code === "Escape") {
         this.stopRecording();
         return;

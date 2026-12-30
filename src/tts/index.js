@@ -93,6 +93,9 @@ export default class TTS {
         return;
       } catch (err) {
         console.warn("[NeuralTTS] Falling back to standard TTS:", err);
+        if (Number(timestamp) < this.stopTtsTimestamp) {
+          return; // stopped while the server was failing
+        }
       }
     }
 
