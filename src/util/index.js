@@ -657,8 +657,9 @@ async function createOffscreenDocument() {
       // is active, which silenced TTS / cut it off after the first chunk
       // ("Receiving end does not exist"). USER_MEDIA is still needed for the
       // speech-recognition mic. (#221 #224 #225 #140)
-      reasons: ["AUDIO_PLAYBACK", "USER_MEDIA"],
-      justification: "TTS & Speech",
+      // WORKERS: image ocr runs its worker here (src/ocr/ocrOffscreen.js)
+      reasons: ["AUDIO_PLAYBACK", "USER_MEDIA", "WORKERS"],
+      justification: "TTS, speech & image OCR",
     });
   } catch (error) {
     if (!error.message.startsWith("Only a single offscreen")) {

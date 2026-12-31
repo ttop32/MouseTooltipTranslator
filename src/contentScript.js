@@ -671,6 +671,8 @@ function loadEventListener() {
     // capture also delivers the blur of every element in the page
     if (e.target === window) {
       resetTooltipStatus();
+    } else {
+      ocrView.removeAllOcrEnv(); // as in 0.1.249, leaving an element clears the image translations
     }
   });
   addEventHandler("beforeunload", killAutoReader);

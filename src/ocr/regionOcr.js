@@ -1,7 +1,7 @@
 // Interactive Region / Snipping OCR overlay:
 // Allows dragging a selection rectangle anywhere on the viewport (videos,
 // canvas, infographics, images), captures the visible tab via background,
-// crops the selected region, runs Tesseract OCR through the existing OCR
+// crops the selected region, runs PaddleOCR through the existing OCR
 // iframe pipeline, translates the recognized text, and displays a floating
 // result card with Copy & TTS controls.
 

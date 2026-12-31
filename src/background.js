@@ -93,6 +93,14 @@ const messageHandlers = {
     await waitSetting();
     insertHistory("shortcutkey", data?.groupId);
   },
+  // Chrome and Edge read images in the offscreen document, Firefox has none
+  async prepareOcr() {
+    if (!browser.offscreen) {
+      return { isOffscreen: false };
+    }
+    await util.createOffscreen();
+    return { isOffscreen: true };
+  },
   async requestBase64({ url }) {
     return { base64Url: await util.getBase64(url) };
   },

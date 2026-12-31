@@ -24,7 +24,7 @@ npm run build-firefox   # Firefox 빌드(config/webpack.firefox.config.js)
 - `src/translator/*` — 번역 엔진(google/bing/deepl/localLlm 등). `baseTranslator.js` 상속.
 - `src/tts/*` — TTS 엔진(browser/bing/google/mdn).
 - `src/subtitle/*` — 이중 자막(youtube/netflix/svt/youtube-nocookie). `baseVideo.js` 상속, `subtitle.js`가 페이지에 주입되는 엔트리.
-- `src/ocr/*` — 이미지 OCR(tesseract) + 오버레이.
+- `src/ocr/*` — 이미지 OCR(PaddleOCR, onnxruntime-web 워커) + 오버레이.
 - `src/pdf/pdfInject.js` — 번들 PDF.js 뷰어 커스터마이즈(콘텐츠 스크립트 주입).
 - `src/pages/*.vue` — 팝업/설정 페이지. **파일=라우트**(auto-routing, `unplugin-vue-router`). `index.vue`가 설정 화면.
 - `src/components/*.vue` — 공용 컴포넌트(`popupWindow`, `backHeader`, `chipOption` …). 자동 등록(`unplugin-vue-components`)되지만 새 파일에선 명시적 import를 권장.

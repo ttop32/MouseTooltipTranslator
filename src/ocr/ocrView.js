@@ -1,6 +1,7 @@
 import $ from "jquery";
 import delay from "delay";
 
+import browser from "webextension-polyfill";
 import * as util from "/src/util";
 import TextUtil from "/src/util/text_util.js";
 import tippy, { sticky, hideAll } from "tippy.js";
@@ -20,8 +21,9 @@ var ocrFrameName = "ocrFrame";
 var requestTimeout = 1000 * 180;
 var pendingRequests = new Set();
 var overlayCleanups = [];
+var overlayObserver;
+var isOffscreen = false; // Chrome, Edge: read in the offscreen document, else in our iframe
 var runningRegionOcr = 0;
-const minOcrFontSize = 11;
 const textSimilarityThreshold = 0.8; // Threshold for text similarity
 var textLengthMultiplier = 7; // Multiplier for text length gap filtering
 
@@ -54,9 +56,9 @@ export async function checkImage(x, y, currentSetting, keyDownList) {
   }, 1000);
 
   try {
-    await runImageOcr(img, lang);
+    var isRead = await runImageOcr(img, lang);
     clearTimeout(noticeTimer);
-    if (showsNotice && results === ocrResultHistory[key]) {
+    if (isRead && showsNotice && results === ocrResultHistory[key]) {
       if (results.length) {
         hideNotice();
       } else {
@@ -83,40 +85,15 @@ async function runImageOcr(img, lang) {
   //init env, load iframe and image
   // var start = new Date().getTime();
   var base64Url = (
-    await Promise.all([
-      getBase64Image(img),
-      initOCRIframe().then(() => {
-        if (setting["ocrEngine"] !== "paddle") {
-          initOCRLibrary(lang);
-        }
-      }),
-    ])
+    await Promise.all([getBase64Image(img), prepareOcr()])
   )[0];
   // console.log("Execution time: " + (new Date().getTime() - start));
 
   var res = await requestPaddleOcr(getImgKey(img), lang, base64Url);
   if (res) {
     await showOcrPage(img, res.ocrData, lang);
-    return;
   }
-
-  // auto: tesseract finds the text, large/dark/bright see enhanceImage
-  // bbox: opencv finds the text
-  var modeList = [
-    "auto",
-    "auto_large",
-    "auto_dark",
-    "bbox_small",
-    "bbox",
-    "bbox_white_useOpencvImg",
-  ];
-  // white letters over a photo, vertical text (manga) gains nothing from it
-  if (!lang.includes("vert")) {
-    modeList.push("auto_bright");
-  }
-  await Promise.all(
-    modeList.map((mode) => processOcr(img, lang, base64Url, mode))
-  );
+  return !!res; // a failure already showed its own notice
 }
 
 export function removeAllOcrEnv() {
@@ -128,47 +105,22 @@ export function removeAllOcrEnv() {
     hideNotice();
   }
   removeOcrBlock();
+  overlayObserver?.disconnect();
   ocrHistory = {};
   hideAll({ duration: 0 });
   ocrResultHistory = {};
 }
 
-async function processOcr(img, lang, base64Url, mode) {
-  var mainUrl = getImgKey(img);
-  if (!base64Url) {
-    return;
-  }
-  var ratio = 1;
-  var bboxList = [[]];
-  // OCR process with opencv, then display
-  if (mode.includes("bbox")) {
-    // console.time("OCR Process with OpenCV"+mode);
-    var { bboxList, base64Url, ratio } = await requestSegmentBox(
-      mainUrl,
-      lang,
-      base64Url,
-      mode
-    );
-    // console.timeEnd("OCR Process with OpenCV"+mode);
-  }
-
-  await Promise.all(
-    bboxList.map(async (bbox) => {
-      var res = await requestOcr(mainUrl, lang, [bbox], base64Url, mode);
-      showOcrData(img, res.ocrData, res.ratio || ratio);
-    })
-  );
-}
-
-
 // create ocr==================
+async function prepareOcr() {
+  var res = await util.sendMessage({ type: "prepareOcr" }).catch(() => null);
+  isOffscreen = !!res?.isOffscreen;
+  if (!isOffscreen) {
+    await initOCRIframe();
+  }
+}
 async function initOCRIframe() {
   await createIframe(ocrFrameName, "/ocr.html");
-}
-async function initOCRLibrary(lang) {
-  // warm up only, a failure shows up in the ocr request itself
-  requestOcrInit(lang, "auto").catch(() => {});
-  requestOcrInit(lang, "bbox").catch(() => {});
 }
 
 async function createIframe(name, htmlPath) {
@@ -209,35 +161,15 @@ function loadScript(name, htmlPath) {
 }
 
 // request ocr  iframe ==========
-async function requestSegmentBox(mainUrl, lang, base64Url, mode) {
-  return await postMessage({ type: "segmentBox", mainUrl, lang, base64Url, mode });
-}
-
-async function requestOcr(mainUrl, lang, bboxList, base64Url, mode) {
-  var res = await postMessage({
-    type: "ocr",
-    mainUrl,
-    lang,
-    bboxList,
-    base64Url,
-    mode,
-  });
-  if (res.type === "ocrLoadFail") {
-    throw new Error("ocr language data could not be loaded");
-  }
-  return res;
-}
-
-// PaddleOCR finds the text lines by itself, so no opencv boxes are needed.
-// Returns nothing when tesseract has to do the job.
+// PaddleOCR finds the text lines by itself. Returns nothing when it fails.
 async function requestPaddleOcr(mainUrl, lang, base64Url) {
-  if (setting["ocrEngine"] !== "paddle" || !base64Url) {
+  if (!base64Url) {
     return;
   }
   var type;
   try {
     var res = await postMessage(
-      { type: "ocr", mainUrl, lang, base64Url, mode: "paddle" },
+      { type: "ocr", mainUrl, lang, base64Url },
       ({ loaded, total }) =>
         showNotice(
           (i18n.getMessage("Downloading_OCR_Model") ||
@@ -258,48 +190,63 @@ async function requestPaddleOcr(mainUrl, lang, base64Url) {
   }
   showNotice(
     type === "ocrUnsupported"
-      ? i18n.getMessage("OCR_Language_Unsupported") ||
-          "PaddleOCR does not support this OCR language. Using Tesseract."
-      : i18n.getMessage("OCR_Engine_Failed") ||
-          "PaddleOCR could not be used. Using Tesseract.",
+      ? i18n.getMessage("This_OCR_language_is_not_supported") ||
+          "This OCR language is not supported"
+      : i18n.getMessage("Image_text_could_not_be_read") ||
+          "Image text could not be read",
     5000
   );
 }
 
-async function requestOcrInit(lang, mode) {
-  return await postMessage({ type: "init", lang, mode });
-}
-
 // The request is addressed to the extension origin, so it is dropped if the page
 // swapped the frame, and the answer comes back on a port the page never sees.
+// The offscreen document is reached on a runtime port, which pages can not open.
 function postMessage(data, onProgress) {
   return new Promise((resolve, reject) => {
-    var { port1, port2 } = new MessageChannel();
+    var port;
+    var isDone = false;
     var finish = (settle, value) => {
+      if (isDone) return;
+      isDone = true;
       clearTimeout(timer);
       pendingRequests.delete(cancel);
-      port1.close();
+      try {
+        isOffscreen ? port?.disconnect() : port?.close();
+      } catch (err) {}
       settle(value);
     };
     var cancel = () => finish(reject, new Error("ocr canceled"));
     var expire = () => finish(reject, new Error("ocr timeout"));
     var timer = setTimeout(expire, requestTimeout);
     pendingRequests.add(cancel);
-    port1.onmessage = (e) => {
-      if (e.data.type === "ocrProgress") {
+    var onMessage = (message) => {
+      if (message.type === "ocrProgress") {
         clearTimeout(timer);
         timer = setTimeout(expire, requestTimeout);
-        onProgress(e.data);
+        onProgress(message);
         return;
       }
-      finish(resolve, e.data);
+      finish(resolve, message);
     };
     try {
-      iFrames[ocrFrameName].frame.contentWindow.postMessage(
-        data,
-        new URL(util.getUrlExt("/")).origin,
-        [port2]
-      );
+      if (isOffscreen) {
+        port = browser.runtime.connect({ name: "paddleOcr" });
+        port.onMessage.addListener(onMessage);
+        // closed by the browser, or the document was not there
+        port.onDisconnect.addListener(() =>
+          finish(reject, new Error("ocr document closed"))
+        );
+        port.postMessage(data);
+      } else {
+        var { port1, port2 } = new MessageChannel();
+        port = port1;
+        port1.onmessage = (e) => onMessage(e.data);
+        iFrames[ocrFrameName].frame.contentWindow.postMessage(
+          data,
+          new URL(util.getUrlExt("/")).origin,
+          [port2]
+        );
+      }
     } catch (err) {
       cancel();
     }
@@ -331,13 +278,6 @@ async function getBase64Image(img) {
 }
 
 // show ocr result ==============================
-async function showOcrData(img, ocrData, ratio) {
-  var textBoxList = getTextBoxList(ocrData);
-  textBoxList.forEach((textBox) => adjustTextBoxBbox(textBox, ratio));
-
-  showTooltipBoxes(img, textBoxList);
-}
-
 // all the text of the image is translated at once, so the engine sees the context
 async function showOcrPage(img, ocrData, lang) {
   var isVertical = lang.includes("vert");
@@ -522,31 +462,14 @@ function adjustTextBoxBbox(textBox, ratio) {
   textBox["bbox"]["y1"] = Math.ceil(textBox["bbox"]["y1"] / ratio);
 }
 
-// smallest vertical move that keeps a box off the ones already placed
-export function getFreeOffset(rect, placed) {
-  var isFree = (offset) =>
-    placed.every(
-      (other) =>
-        rect.x + rect.width <= other.x ||
-        other.x + other.width <= rect.x ||
-        rect.y + offset + rect.height <= other.y ||
-        other.y + other.height <= rect.y + offset
-    );
-  var offsets = placed.flatMap((other) => [
-    other.y - rect.height - rect.y,
-    other.y + other.height - rect.y,
-  ]);
-  return (
-    [0, ...offsets]
-      .filter((offset) => Math.abs(offset) <= rect.height * 1.5)
-      .sort((a, b) => Math.abs(a) - Math.abs(b))
-      .find(isFree) ?? 0
-  );
-}
-
+// same look and place as 0.1.249: above the lower part of the text line
 function addTooltipBox(img, textBox, text, targetLang) {
   // Create a tooltip element using Tippy.js
-  var zIndex = 100000 + textBox["text"].length +textBox["confidence"]; // Adjust z-index based on text length
+  var zIndex = 100000 + textBox["text"].length + textBox["confidence"]; // Adjust z-index based on text length
+  var tooltipWidth = Math.max(
+    200,
+    textBox["bbox"]["x1"] - textBox["bbox"]["x0"]
+  );
   const tooltipContent = $("<span/>", {
     text: text,
     dir: getRtlDir(targetLang),
@@ -570,11 +493,13 @@ function addTooltipBox(img, textBox, text, targetLang) {
     allowHTML: true,
     theme: "ocr",
     placement: "top",
-    zIndex, 
+    zIndex,
     arrow: false,
     role: "mtttooltip",
     showOnCreate: true, // Ensure the tooltip is always visible
     hideOnClick: false, // Prevent hiding on outside click
+    appendTo: () => getTooltipLayer(img, zIndex),
+    maxWidth: `${tooltipWidth}px`, // Set tooltip width dynamically
     popperOptions: {
       modifiers: [
         {
@@ -585,13 +510,15 @@ function addTooltipBox(img, textBox, text, targetLang) {
         },
         {
           name: "preventOverflow",
-          enabled: false, // stay on the balloon while the page scrolls
+          options: {
+            altAxis: false,
+            tether: false,
+          },
         },
         {
           name: "offset",
           options: {
-            // centered on the target
-            offset: ({ popper }) => [0, -popper.height / 2],
+            offset: [0, 0], // center aligned, no shift
           },
         },
       ],
@@ -616,56 +543,60 @@ function addTooltipBox(img, textBox, text, targetLang) {
 
   instance.popper.classList.add("notranslate");
 
-  const fitToBalloon = () => {
+  const placeTarget = () => {
     const { left, top, width, height } = calculateImgSegBoxSize(
       img,
       textBox["bbox"]
     );
-    // a tall narrow balloon of vertical text needs some width for its translation
-    const maxWidth = Math.max(width, Math.min(height, 160), 60);
-    instance.setProps({ maxWidth });
-    const { popper } = instance;
-    for (
-      let size = Number(setting["tooltipFontSize"]) || minOcrFontSize;
-      ;
-      size--
-    ) {
-      tooltipContent[0].style.setProperty("font-size", `${size}px`, "important");
-      if (popper.offsetHeight <= height || size <= minOcrFontSize) break;
-    }
-    const rect = {
-      x: left + (width - popper.offsetWidth) / 2,
-      y: top + (height - popper.offsetHeight) / 2,
-      width: popper.offsetWidth,
-      height: popper.offsetHeight,
-    };
-    // keep it inside the page, text past the left edge cannot be scrolled to
-    const pageLeft =
-      img.getBoundingClientRect().left + window.scrollX - img.offsetLeft;
-    const maxX = document.documentElement.scrollWidth - pageLeft - rect.width;
-    rect.x = Math.max(-pageLeft, Math.min(rect.x, maxX));
-    textBox.rect = null;
-    const placed = (ocrResultHistory[getImgKey(img)] || [])
-      .map((other) => other.rect)
-      .filter(Boolean);
-    rect.y += getFreeOffset(rect, placed);
-    textBox.rect = rect;
     tooltipTarget.css({
-      left: `${rect.x}px`,
-      top: `${rect.y + rect.height / 2}px`,
-      width: `${rect.width}px`,
+      left: `${left}px`,
+      top: `${top + height * 0.7}px`,
+      width: `${width}px`,
     });
     instance.popperInstance?.update();
   };
-  fitToBalloon();
-  $(window).on("resize", fitToBalloon);
+  placeTarget();
+  $(window).on("resize", placeTarget);
   textBox.remove = () => {
-    $(window).off("resize", fitToBalloon);
+    $(window).off("resize", placeTarget);
     instance.destroy();
     tooltipTarget.remove();
-    textBox.rect = null;
   };
   overlayCleanups.push(textBox.remove);
+  watchRemovedImages();
+}
+
+// A layer drawn over the page (reader, lightbox, modal with a high z-index)
+// hides a tooltip on body, so the tooltip goes inside the outermost such layer
+// around the image, where it stacks above the image it belongs to. A layer
+// below the tooltip's z-index can not hide it, and might clip it (overflow).
+export function getTooltipLayer(img, zIndex = 100000) {
+  var layer = document.body;
+  for (var e = img.parentElement; e && e !== document.body; e = e.parentElement) {
+    var style = getComputedStyle(e);
+    if (style.position !== "static" && Number(style.zIndex) >= zIndex) {
+      layer = e;
+    }
+  }
+  return layer;
+}
+
+// A page that drops the image (or its parent) would leave the tooltip without
+// a place, and it falls to the top left corner. Remove it with the image.
+function watchRemovedImages() {
+  overlayObserver ??= new MutationObserver(() => {
+    for (var key in ocrHistory) {
+      if (!ocrHistory[key].isConnected) {
+        ocrResultHistory[key]?.forEach((textBox) => textBox.remove?.());
+        delete ocrResultHistory[key];
+        delete ocrHistory[key]; // read again if the page shows it again
+      }
+    }
+  });
+  overlayObserver.observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+  });
 }
 
 function getTextBoxList(ocrData) {
@@ -735,7 +666,7 @@ function removeOcrBlock() {
   overlayCleanups.forEach((cleanup) => cleanup());
   overlayCleanups = [];
 }
-// also stops the workers of a failed load, which tesseract gives no handle to
+// also stops the worker of a failed load
 function resetOcrFrame() {
   // switching the window must not kill a region ocr that is still running
   if (!runningRegionOcr) {
@@ -767,32 +698,6 @@ async function translateOcrText(text) {
   );
 }
 
-// A clean region is read once; an unsure result is read again in other ways
-async function requestRegionOcr(mainUrl, lang, base64Url) {
-  var best = await requestOcr(mainUrl, lang, [[]], base64Url, "auto");
-  for (var mode of ["auto_large", "auto_dark", "auto_bright"]) {
-    if (getConfidence(best) >= 90) {
-      break;
-    }
-    var res = await requestOcr(mainUrl, lang, [[]], base64Url, mode);
-    if (getConfidence(res) > getConfidence(best)) {
-      best = res;
-    }
-  }
-  return best;
-}
-
-export function getConfidence(res) {
-  var blocks = (res.ocrData || []).flatMap(({ data }) => data?.blocks || []);
-  var length = 0;
-  var sum = 0;
-  for (var { text, confidence } of blocks) {
-    length += text.trim().length;
-    sum += text.trim().length * confidence;
-  }
-  return length ? sum / length : 0;
-}
-
 // Recognize text from a cropped viewport region data URL (Region / Snipping OCR)
 export async function recognizeBase64Region(base64Url, currentSetting) {
   if (!base64Url) return "";
@@ -801,12 +706,10 @@ export async function recognizeBase64Region(base64Url, currentSetting) {
   runningRegionOcr++;
   let res;
   try {
-    await initOCRIframe();
+    await prepareOcr();
     const mainUrl = "region-" + Date.now();
-    res =
-      (await requestPaddleOcr(mainUrl, lang, base64Url)) ||
-      (await requestRegionOcr(mainUrl, lang, base64Url));
-    if (res.type === "ocrFail") {
+    res = await requestPaddleOcr(mainUrl, lang, base64Url);
+    if (!res) {
       throw new Error("ocr failed");
     }
     runningRegionOcr--;

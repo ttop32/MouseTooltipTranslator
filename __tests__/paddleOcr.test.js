@@ -21,13 +21,13 @@ const line = (text, x0, y0, x1, y1, vertical = false) => ({
   vertical,
 });
 
-test("maps ocr languages to models, others stay on tesseract", () => {
+test("maps every ocr language to a model", () => {
   expect(getRecModel("jpn_vert")).toBe("PP-OCRv6_small_rec");
   expect(getRecModel("kor")).toBe("korean_PP-OCRv5_mobile_rec");
   expect(getRecModel("vie")).toBeUndefined();
   for (const lang of Object.values(ocrLangList)) {
     const name = getRecModel(lang);
-    if (!name) continue;
+    expect(name).toBeDefined();
     for (const { url, size, hash } of getModelFiles(name)) {
       expect(url).toMatch(/\/resolve\/[0-9a-f]{40}\//);
       expect(size).toBeGreaterThan(0);

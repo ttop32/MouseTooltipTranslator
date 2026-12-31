@@ -53,13 +53,9 @@ export function getTooltipStyle(setting) {
       box-shadow: rgba(50, 50, 93, 0.25) 0px 2px 5px -1px, rgba(0, 0, 0, 0.3) 0px 1px 3px -1px;
       opacity: 1.0; /* Adjusted opacity for transparency */
     }
-    .tippy-box[data-theme~="ocr"] .tippy-content,
-    .tippy-box[data-theme~="transparent"] .tippy-content{
-      padding: 2px 4px !important;
-    }
     .tippy-box[data-theme~="ocr"]{
       backdrop-filter: blur(${setting["tooltipBackgroundBlur"]}px) !important;
-      background-color: ${getOpaqueColor(setting["tooltipBackgroundColor"])} !important;
+      background-color: ${setting["tooltipBackgroundColor"]} !important;
       border: 1px solid ${setting["tooltipBorderColor"]}; 
       box-shadow: rgba(50, 50, 93, 0.25) 0px 2px 5px -1px, rgba(0, 0, 0, 0.3) 0px 1px 3px -1px;
       opacity: 1.0; /* Adjusted opacity for transparency */
@@ -143,11 +139,6 @@ export function getTooltipStyle(setting) {
       background: none !important;
       border-radius: 3px !important;
     }`;
-}
-
-// the text of the image must not show through its translation
-function getOpaqueColor(color) {
-  return String(color).replace(/^(#[0-9a-f]{6})[0-9a-f]{2}$/i, "$1");
 }
 
 export function getSubtitleStyle(setting) {

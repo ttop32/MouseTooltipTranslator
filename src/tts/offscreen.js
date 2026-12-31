@@ -1,5 +1,6 @@
 import browser from "webextension-polyfill";
 import * as util from "/src/util";
+import "/src/ocr/ocrOffscreen.js"; // image ocr runs here too, see there why
 
 const audioLoadTimeout = 10 * 1000;
 var audio;

@@ -13,6 +13,12 @@
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval' ;  object-src 'none'"
   },
+  "cross_origin_embedder_policy": {
+    "value": "credentialless"
+  },
+  "cross_origin_opener_policy": {
+    "value": "same-origin"
+  },
   "permissions": [
     "storage",
     "unlimitedStorage",
@@ -33,7 +39,6 @@
       "resources": [
         "pdfjs/web/viewer.html",
         "ocr.html",
-        "opencvHandler.html",
         "googleDocInject.js",
         "subtitle.js"
       ],
@@ -42,11 +47,6 @@
       ]
     }
   ],
-  "sandbox": {
-    "pages": [
-      "opencvHandler.html"
-    ]
-  },
   "commands": {
     "copy-translated-text": {
       "suggested_key": {

@@ -3,7 +3,7 @@
 //2. find text lines, read each line, join lines to blocks
 //3. answer through the port of the request
 
-import * as ort from "onnxruntime-web/wasm";
+import * as ort from "onnxruntime-web/webgpu";
 import {
   detModel,
   getRecModel,
@@ -30,7 +30,11 @@ const recHeight = 48;
 const maxRecWidth = 3200;
 const downloadIdleTimeout = 30 * 1000;
 
-ort.env.wasm.numThreads = 1; // threads need cross origin isolation
+// threads need cross origin isolation: the offscreen document has it, the
+// ocr iframe inside a web page does not
+ort.env.wasm.numThreads = self.crossOriginIsolated
+  ? Math.min(4, navigator.hardwareConcurrency || 1)
+  : 1;
 
 var det;
 var rec;
@@ -81,12 +85,33 @@ async function loadModels(recName, port) {
   }
 }
 
-function createSession(bytes) {
-  return ort.InferenceSession.create(bytes, {
+// the gpu reads a page several times faster; without one (or when it fails)
+// the same build runs on the cpu
+async function createSession(bytes) {
+  var option = { logSeverityLevel: 3 }; // errors only, printing a warning throws once drop_console has run
+  if (await hasGpu()) {
+    try {
+      return await ort.InferenceSession.create(bytes, {
+        ...option,
+        executionProviders: ["webgpu"],
+      });
+    } catch (err) {
+      console.log(err);
+      gpu = Promise.resolve(false);
+    }
+  }
+  return await ort.InferenceSession.create(bytes, {
+    ...option,
     executionProviders: ["wasm"],
-    // errors only, printing a warning throws once drop_console has run
-    logSeverityLevel: 3,
   });
+}
+
+var gpu;
+function hasGpu() {
+  gpu ??= Promise.resolve(navigator.gpu?.requestAdapter())
+    .then((adapter) => !!adapter)
+    .catch(() => false);
+  return gpu;
 }
 
 async function loadFiles(files, port) {
@@ -241,7 +266,8 @@ async function readLine(image, box) {
   var [length, thickness] = isVertical ? [box.h, box.w] : [box.w, box.h];
   var scale = recHeight / thickness;
   var width = Math.min(maxRecWidth, Math.max(1, Math.ceil(length * scale)));
-  var paddedWidth = Math.max(320, width);
+  // few widths, so the gpu does not build its programs again for every line
+  var paddedWidth = Math.ceil(width / 320) * 320;
   var ctx = getContext(paddedWidth, recHeight);
   ctx.fillStyle = "#808080"; // zero for the model
   ctx.fillRect(width, 0, paddedWidth - width, recHeight);

@@ -53,7 +53,6 @@
     "memoizee": "^0.4.19",
     "onnxruntime-web": "^1.31.1",
     "pinia": "^4.1.1",
-    "tesseract.js": "^7.0.0",
     "textfit": "^2.4.0",
     "tippy.js": "^6.3.7",
     "typeface-roboto": "^1.1.13",

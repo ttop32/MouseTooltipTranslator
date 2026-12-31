@@ -17,8 +17,8 @@ const modelFiles = {
 // the v6 detectors join the columns of a small speech balloon
 export const detModel = "PP-OCRv5_mobile_det";
 
-// ocrLang (tesseract codes) by recognition model. Left out, so tesseract does
-// them: letters missing in the dictionary (vie), worse in tests (ara fas urd isl)
+// ocrLang (tesseract-style codes) by recognition model. Left out of ocrLangList:
+// letters missing in the dictionary (vie), worse in tests (ara fas urd isl)
 const recLangs = {
   "PP-OCRv6_small_rec":
     "chi_sim chi_sim_vert chi_tra chi_tra_vert jpn jpn_vert eng",

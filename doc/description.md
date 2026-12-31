@@ -19,6 +19,12 @@ Mouseover Translate Any Language At Once
 English, Russian, Japanese, Chinese and so on
 
 # Change Log
+- 0.1.251
+  - Image OCR now uses PaddleOCR only, Tesseract is removed (smaller extension). The model (13-26MB) is downloaded from huggingface.co at first use and kept. OCR languages PaddleOCR does not read (Arabic, Hebrew, Persian, Urdu, Vietnamese, Bengali, Khmer, Lao and some others) are no longer offered
+  - Restore the 0.1.249 look of image translations: shown above the text line, in the tooltip colours, and cleared again when another element loses focus
+  - Fix image translations staying in the top left corner after the page removes the image
+  - Fix image translations hidden behind image readers, lightboxes and other layers drawn over the page
+  - Read image text faster: OCR runs on the GPU (WebGPU) where available, and on Chrome and Edge it uses several CPU threads otherwise
 - 0.1.250
   - Security: harden how page text, settings and image translation are handled on web pages. Updating is recommended
   - Add bilingual page translation ("Page Translate Mode", Main tab): the translation is shown under each paragraph and the original stays. This is now the default, choose "Replace" for the old behaviour (contributed by [EbiDevSharp](https://github.com/EbiDevSharp), #389)
