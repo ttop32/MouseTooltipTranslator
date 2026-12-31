@@ -375,12 +375,30 @@ export default class BaseVideo {
   // reach it now that it stays on for the whole video
   static applyInterceptor() {
     var nativeFetch = globalThis.fetch;
+    var wrappedXhr = this.isXhrWrapped() && globalThis.XMLHttpRequest;
     this.interceptor.apply();
+    if (wrappedXhr) {
+      globalThis.XMLHttpRequest = wrappedXhr;
+    }
     var interceptedFetch = globalThis.fetch;
     globalThis.fetch = (...args) =>
       this.isCaptionRequest(args[0])
         ? interceptedFetch(...args)
         : nativeFetch(...args);
+  }
+  // on top of another Proxy (e.g. a second copy of this extension) the
+  // interceptor makes every request of the page throw "Illegal invocation"
+  static isXhrWrapped() {
+    try {
+      var { get } = Object.getOwnPropertyDescriptor(
+        XMLHttpRequest.prototype,
+        "readyState"
+      );
+      get.call(new XMLHttpRequest());
+      return false;
+    } catch (error) {
+      return true;
+    }
   }
   static isCaptionRequest(input) {
     try {

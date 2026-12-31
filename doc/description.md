@@ -53,6 +53,7 @@ English, Russian, Japanese, Chinese and so on
   - Dual subtitles follow the font color set in YouTube
   - Fix Netflix dual subtitles not appearing on plans that load subtitles from a different address
   - Fix Netflix dual subtitles sometimes showing one language only when a title is opened from the Netflix menu, and two speakers being joined on one line
+  - Fix an error that could break YouTube and Netflix when another extension, or a second copy of this one, also watches the page's requests
   - Fix saved words disappearing when a word was saved while the word list was open, and settings being lost or overwritten when several pages were open
   - Fix the first translation failing after the browser had been idle
   - Fix read aloud waiting for a translation that never arrives; it now starts on its own (#391). A failing online voice falls back to the browser voice, and long sentences are no longer cut off
@@ -60,7 +61,7 @@ English, Russian, Japanese, Chinese and so on
   - Fix excluded sites still showing tooltips inside embedded frames, and apply a changed exclude list to tabs that are already open (#197)
   - Fix Papago, fix Yandex dropping text after "&", and use an engine again soon after a short failure instead of benching it. The tooltip now shows the reason of a failure such as `HTTP 403`
   - Speech recognition now tells why it does not start (microphone blocked, unsupported browser, no connection) (#360)
-  - Add LLM providers: DeepSeek, Mistral AI, Kimi, GLM (Z.ai), Atlas Cloud (contributed by [binyangzhu000-sudo](https://github.com/binyangzhu000-sudo), #382), Rapid-MLX for local models (contributed by [raullenchai](https://github.com/raullenchai), #392), MartLLM (contributed by [al-global-tech](https://github.com/al-global-tech), #395), Voight (contributed by [Seenfinity](https://github.com/Seenfinity), #396) and LLM Hub (contributed by [wans10](https://github.com/wans10), #397)
+  - Add LLM providers: DeepSeek, Mistral AI, Kimi, GLM (Z.ai), Atlas Cloud (contributed by [binyangzhu000-sudo](https://github.com/binyangzhu000-sudo), #382), Rapid-MLX for local models (contributed by [raullenchai](https://github.com/raullenchai), #392), MartLLM (contributed by [al-global-tech](https://github.com/al-global-tech), #395), Voight (contributed by [Seenfinity](https://github.com/Seenfinity), #396), LLM Hub (contributed by [wans10](https://github.com/wans10), #397) and BF16.ai (contributed by [FiendSaws](https://github.com/FiendSaws), #398)
   - Remove GitHub Models from the LLM providers, the service no longer exists. If it was selected, the provider changes to "Custom"
   - Redesign the settings page: all menus in a sidebar, on/off switches, changed settings marked with a reset button, and better keyboard use and contrast
   - Localization updated via Crowdin

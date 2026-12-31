@@ -288,3 +288,32 @@ test("netflix intercepts before the player is ready to ask for its subtitle", as
   Netflix.activateCaption("https://www.netflix.com/browse"); // stops the wait
   expect(intercepted).toBe(1);
 });
+
+test("a page whose XMLHttpRequest is already wrapped keeps it", () => {
+  class NativeXhr {
+    #state = 0;
+    get readyState() {
+      return this.#state;
+    }
+  }
+  const wrapped = new Proxy(NativeXhr, {
+    construct: (target) => new Proxy(new target(), {}),
+  });
+  const apply = jest
+    .spyOn(Netflix.interceptor, "apply")
+    .mockImplementation(() => (global.XMLHttpRequest = "intercepted"));
+  const nativeFetch = global.fetch;
+  try {
+    global.XMLHttpRequest = NativeXhr;
+    Netflix.applyInterceptor();
+    expect(global.XMLHttpRequest).toBe("intercepted");
+
+    global.XMLHttpRequest = wrapped;
+    Netflix.applyInterceptor();
+    expect(global.XMLHttpRequest).toBe(wrapped);
+  } finally {
+    apply.mockRestore();
+    delete global.XMLHttpRequest;
+    global.fetch = nativeFetch;
+  }
+});
