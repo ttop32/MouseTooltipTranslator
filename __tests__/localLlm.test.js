@@ -22,3 +22,17 @@ test("LLM Hub lists chat models available to the supplied key", async () => {
   // A manually configured endpoint keeps the existing discovery behavior.
   expect(await localLlm.getModels(base, "test-key", "custom")).toEqual(data.map((m) => m.id));
 });
+
+test("AI API lists only its text models", async () => {
+  const data = [
+    { id: "glm-5.3-flash", type: "text" },
+    { id: "text-embedding-3-small", type: "embeddings" },
+    { id: "an-image-model", type: "image" },
+    { id: "no-type" },
+  ];
+  ky.get.mockReturnValue({ json: async () => ({ data }) });
+  const base = "https://api.aiapi.network/v1";
+  expect(await localLlm.getModels(base, "test-key", "aiapinetwork")).toEqual(["glm-5.3-flash"]);
+  // A manually configured endpoint keeps the existing discovery behavior.
+  expect(await localLlm.getModels(base, "test-key", "custom")).toEqual(data.map((m) => m.id));
+});
