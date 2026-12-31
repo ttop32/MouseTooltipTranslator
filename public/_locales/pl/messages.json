@@ -470,17 +470,14 @@
 	"LLM_Ollama_Origins_Hint": {
 		"message": "Ollama blocks browser extensions by default. Start it with OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*"
 	},
-	"OCR_Engine": {
-		"message": "OCR Engine"
-	},
 	"Downloading_OCR_Model": {
 		"message": "Downloading PaddleOCR model..."
 	},
-	"OCR_Language_Unsupported": {
-		"message": "PaddleOCR does not support this OCR language. Using Tesseract."
+	"This_OCR_language_is_not_supported": {
+		"message": "This OCR language is not supported"
 	},
-	"OCR_Engine_Failed": {
-		"message": "PaddleOCR could not be used. Using Tesseract."
+	"Image_text_could_not_be_read": {
+		"message": "Image text could not be read"
 	},
 	"Feed_a_coffee_to_the_extension_devs": {
 		"message": "Feed a coffee to the extension devs"
@@ -858,6 +855,6 @@
 		"message": "Mouse Tooltip Translator - PDF & Netflix Youtube dual subs"
 	},
 	"appDesc": {
-		"message": "Tłumacz myszy tłumacz tłumacza tekst myszy za pomocą tłumacza Google. Support OCR, TTS, manga translator & pdf translator."
+		"message": "Tłumacz tekst po najechaniu myszą. Obsługuje OCR, czytanie na głos, tłumaczenie mangi i plików PDF."
 	}
 }
