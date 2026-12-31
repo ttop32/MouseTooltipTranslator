@@ -73,6 +73,13 @@ npm run build        // or 'npm run watch' for developing
         </a>
     </td>
     <td align="center">
+        <a href="https://github.com/DWswkim72">
+            <img src="https://avatars.githubusercontent.com/u/181430775?v=4" width="100;" alt="DWswkim72"/>
+            <br />
+            <sub><b>DW_swkim72</b></sub>
+        </a>
+    </td>
+    <td align="center">
         <a href="https://github.com/ardasatata">
             <img src="https://avatars.githubusercontent.com/u/17568508?v=4" width="100;" alt="ardasatata"/>
             <br />
@@ -92,15 +99,15 @@ npm run build        // or 'npm run watch' for developing
             <br />
             <sub><b>Don-A</b></sub>
         </a>
-    </td>
+    </td></tr>
+<tr>
     <td align="center">
         <a href="https://github.com/coldrenatinho">
             <img src="https://avatars.githubusercontent.com/u/97402553?v=4" width="100;" alt="coldrenatinho"/>
             <br />
             <sub><b>Renato A. Silva</b></sub>
         </a>
-    </td></tr>
-<tr>
+    </td>
     <td align="center">
         <a href="https://github.com/lg28literconvectionmicrowaveoven">
             <img src="https://avatars.githubusercontent.com/u/68274755?v=4" width="100;" alt="lg28literconvectionmicrowaveoven"/>
@@ -123,12 +130,20 @@ npm run build        // or 'npm run watch' for developing
         </a>
     </td>
     <td align="center">
+        <a href="https://github.com/celson">
+            <img src="https://avatars.githubusercontent.com/u/30941?v=4" width="100;" alt="celson"/>
+            <br />
+            <sub><b>Celson Simon A. Vieira</b></sub>
+        </a>
+    </td>
+    <td align="center">
         <a href="https://github.com/claude">
             <img src="https://avatars.githubusercontent.com/u/81847?v=4" width="100;" alt="claude"/>
             <br />
             <sub><b>Claude</b></sub>
         </a>
-    </td>
+    </td></tr>
+<tr>
     <td align="center">
         <a href="https://github.com/michael-nhat">
             <img src="https://avatars.githubusercontent.com/u/66666570?v=4" width="100;" alt="michael-nhat"/>
@@ -142,8 +157,7 @@ npm run build        // or 'npm run watch' for developing
             <br />
             <sub><b>Imgbot</b></sub>
         </a>
-    </td></tr>
-<tr>
+    </td>
     <td align="center">
         <a href="https://github.com/newmind">
             <img src="https://avatars.githubusercontent.com/u/379460?v=4" width="100;" alt="newmind"/>
@@ -166,6 +180,14 @@ npm run build        // or 'npm run watch' for developing
         </a>
     </td>
     <td align="center">
+        <a href="https://github.com/raullenchai">
+            <img src="https://avatars.githubusercontent.com/u/989846?v=4" width="100;" alt="raullenchai"/>
+            <br />
+            <sub><b>Raullen Chai</b></sub>
+        </a>
+    </td></tr>
+<tr>
+    <td align="center">
         <a href="https://github.com/SFGFDSD">
             <img src="https://avatars.githubusercontent.com/u/162313212?v=4" width="100;" alt="SFGFDSD"/>
             <br />
@@ -173,10 +195,31 @@ npm run build        // or 'npm run watch' for developing
         </a>
     </td>
     <td align="center">
+        <a href="https://github.com/Seenfinity">
+            <img src="https://avatars.githubusercontent.com/u/196230607?v=4" width="100;" alt="Seenfinity"/>
+            <br />
+            <sub><b>Seenfinity</b></sub>
+        </a>
+    </td>
+    <td align="center">
         <a href="https://github.com/Witnull">
             <img src="https://avatars.githubusercontent.com/u/110181476?v=4" width="100;" alt="Witnull"/>
             <br />
             <sub><b>Trần Nguyễn Tiến Thành</b></sub>
+        </a>
+    </td>
+    <td align="center">
+        <a href="https://github.com/anupamme">
+            <img src="https://avatars.githubusercontent.com/u/667857?v=4" width="100;" alt="anupamme"/>
+            <br />
+            <sub><b>Anupam Mediratta</b></sub>
+        </a>
+    </td>
+    <td align="center">
+        <a href="https://github.com/binyangzhu000-sudo">
+            <img src="https://avatars.githubusercontent.com/u/224954946?v=4" width="100;" alt="binyangzhu000-sudo"/>
+            <br />
+            <sub><b>Nb213</b></sub>
         </a>
     </td>
     <td align="center">
@@ -190,6 +233,13 @@ npm run build        // or 'npm run watch' for developing
     <td align="center">
         <a href="https://github.com/netanelavi">
             <img src="https://avatars.githubusercontent.com/u/81083157?v=4" width="100;" alt="netanelavi"/>
+            <br />
+            <sub><b>Null</b></sub>
+        </a>
+    </td>
+    <td align="center">
+        <a href="https://github.com/wans10">
+            <img src="https://avatars.githubusercontent.com/u/51012039?v=4" width="100;" alt="wans10"/>
             <br />
             <sub><b>Null</b></sub>
         </a>
