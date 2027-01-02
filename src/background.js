@@ -99,6 +99,13 @@ const messageHandlers = {
       return { isOffscreen: false };
     }
     await util.createOffscreen();
+    // the document listens only once its module script ran, which can be after
+    // createDocument resolved; a port opened before that is lost
+    for (var i = 0; i < 50; i++) {
+      var res = await browser.runtime.sendMessage({ type: "ocrPing" }).catch(() => null);
+      if (res?.isReady) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
     return { isOffscreen: true };
   },
   async requestBase64({ url }) {

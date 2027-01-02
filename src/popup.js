@@ -4,6 +4,7 @@
 // handle save setting
 //use popup.vue file
 
+import "/src/util/polyfill.js"; // first, before vuetify runs
 // load vue and component
 import { createApp } from "vue";
 import App from "/src/App.vue";

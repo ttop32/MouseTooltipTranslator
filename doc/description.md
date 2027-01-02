@@ -19,6 +19,9 @@ Mouseover Translate Any Language At Once
 English, Russian, Japanese, Chinese and so on
 
 # Change Log
+- 0.1.252
+  - Fix the popup and options page not opening on Chrome 109 and older (Windows 7, 8.1)
+  - Fix image OCR not finishing for the first image after the extension starts
 - 0.1.251
   - Image OCR now uses PaddleOCR only, Tesseract is removed (smaller extension). The model (13-26MB) is downloaded from huggingface.co at first use and kept. OCR languages PaddleOCR does not read (Arabic, Hebrew, Persian, Urdu, Vietnamese, Bengali, Khmer, Lao and some others) are no longer offered
   - Restore the 0.1.249 look of image translations: shown above the text line, in the tooltip colours, and cleared again when another element loses focus
