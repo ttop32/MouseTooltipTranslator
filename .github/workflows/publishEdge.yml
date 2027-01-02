@@ -27,9 +27,48 @@ jobs:
       - name: Test
         run: echo ${{ env.RELEASE_FILE }}
 
+      # Edge publish API v1.1, called directly: bpp sends the notes as broken
+      # JSON, and Edge now rejects a submission without certification notes
       - name: Publish to store
-        uses: PlasmoHQ/bpp@v3.8.0
-        with:
-          keys: ${{ secrets.EDGE_BPP_KEYS }}
-          edge-file: "${{env.RELEASE_FILE}}"
-          edge-notes: "https://github.com/ttop32/MouseTooltipTranslator"
+        env:
+          KEYS: ${{ secrets.EDGE_BPP_KEYS }}
+          NOTES: |-
+            No account or login is needed.
+            Hover over text on any web page to see a translation tooltip. Select text to translate a selection.
+            Image OCR: hold Left Shift and point at an image; the OCR models (PaddleOCR, ONNX) are downloaded once from huggingface.co and cached.
+            Release notes: https://github.com/ttop32/MouseTooltipTranslator/releases
+            Source code: https://github.com/ttop32/MouseTooltipTranslator
+        run: |
+          set -euo pipefail
+          CLIENT_ID=$(jq -r .edge.clientId <<< "$KEYS")
+          API_KEY=$(jq -r .edge.apiKey <<< "$KEYS")
+          PRODUCT_ID=$(jq -r .edge.productId <<< "$KEYS")
+          echo "::add-mask::$CLIENT_ID"
+          echo "::add-mask::$API_KEY"
+          BASE="https://api.addons.microsoftedge.microsoft.com/v1/products/$PRODUCT_ID/submissions"
+          AUTH=(-H "Authorization: ApiKey $API_KEY" -H "X-ClientID: $CLIENT_ID")
+
+          # POST, then poll the operation its Location header names until it ends
+          run_operation() {
+            local name=$1 url=$2; shift 2
+            local location
+            location=$(curl -sS --fail-with-body -D - -o /dev/null "${AUTH[@]}" -X POST "$@" "$url" \
+              | tr -d '\r' | awk 'tolower($1)=="location:" {print $2}')
+            [ -n "$location" ] || { echo "$name: no operation id"; exit 1; }
+            for i in $(seq 1 60); do
+              sleep 5
+              local res status
+              res=$(curl -sS "${AUTH[@]}" "$url/operations/${location##*/}")
+              status=$(jq -r .status <<< "$res")
+              echo "$name: $status"
+              [ "$status" = "InProgress" ] && continue
+              [ "$status" = "Succeeded" ] && return 0
+              echo "$res"; exit 1
+            done
+            echo "$name: timed out"; exit 1
+          }
+
+          run_operation Upload "$BASE/draft/package" \
+            -H "Content-Type: application/zip" --data-binary "@$RELEASE_FILE"
+          run_operation Submit "$BASE" \
+            -H "Content-Type: application/json" --data "$(jq -n --arg notes "$NOTES" '{notes: $notes}')"
