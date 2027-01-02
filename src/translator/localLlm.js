@@ -128,6 +128,20 @@ export default class localLlm extends BaseTranslator {
       })
       .json();
     const models = res.data || res.models || [];
+    if (provider === "infron") {
+      // Infron also lists media, embeddings and Responses-only models.
+      if (res.success !== true || !Array.isArray(res.data)) {
+        throw new Error("Could not load Infron models");
+      }
+      return models
+        .filter((m) =>
+          typeof m?.id === "string" && m.id.trim() &&
+          m.category_type === "LLM" && !m.deprecated && !m.is_display_only &&
+          Array.isArray(m.supported_endpoint_types) &&
+          m.supported_endpoint_types.includes("openai")
+        )
+        .map((m) => m.id);
+    }
     if (provider === "llmhub") {
       // This catalog also lists Responses-only and Gemini image routes.
       return models
