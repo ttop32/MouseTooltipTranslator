@@ -31,23 +31,28 @@ const maxRecWidth = 3200;
 const downloadIdleTimeout = 30 * 1000;
 
 // threads need cross origin isolation: the offscreen document has it, the
-// ocr iframe inside a web page does not
-ort.env.wasm.numThreads = self.crossOriginIsolated
-  ? Math.min(4, navigator.hardwareConcurrency || 1)
-  : 1;
+// ocr iframe inside a web page does not; the gpu worker needs no cpu threads
+ort.env.wasm.numThreads =
+  self.crossOriginIsolated && self.name !== "gpu"
+    ? Math.min(4, navigator.hardwareConcurrency || 1)
+    : 1;
 
 var det;
 var rec;
-var detBytes; // kept until the gpu has its own sessions
 var useGpu = false;
-var isGpuTried = false;
 var queue = Promise.resolve();
+var waiting = 0; // requests queued or running
 
 self.onmessage = ({ data, ports }) => {
-  queue = queue.then(() => handleRequest(data, ports[0]));
+  if (waiting) ports[0].postMessage({ type: "ocrProgress", stage: "wait" });
+  waiting++;
+  queue = queue.then(() => handleRequest(data, ports[0])).finally(() => waiting--);
 };
 
-async function handleRequest({ lang, base64Url }, port) {
+// the host starts a worker on the cpu, then one with gpu set that it swaps in
+// once that one has read an image (paddleHost.js)
+async function handleRequest({ lang, base64Url, gpu }, port) {
+  if (gpu && !det) useGpu = await hasGpu();
   try {
     await loadModels(getRecModel(lang), port);
   } catch (err) {
@@ -57,18 +62,15 @@ async function handleRequest({ lang, base64Url }, port) {
   }
   try {
     rec.blocked = getBlockedClasses(rec.charDict, lang);
-    var blocks = await recognize(base64Url);
+    var blocks = await recognize(base64Url, port);
     port.postMessage({
       type: "ocrSuccess",
       ocrData: [{ data: { blocks } }],
+      isGpu: useGpu,
     });
   } catch (err) {
     console.log(err);
     port.postMessage({ type: "ocrFail", ocrData: [] });
-  }
-  if (!isGpuTried) {
-    isGpuTried = true;
-    queue = queue.then(moveToGpu); // after the requests already waiting
   }
 }
 
@@ -80,24 +82,21 @@ async function loadModels(recName, port) {
   }
   var files = [...getModelFiles(detModel), ...getModelFiles(recName)];
   var [newDetBytes, recBytes, ymlBytes] = await loadFiles(files, port);
-  if (!det) {
-    det = await createSession(newDetBytes);
-    detBytes = useGpu ? null : newDetBytes;
-  }
+  port.postMessage({ type: "ocrProgress", stage: "load" });
+  det ??= await createSession(newDetBytes);
   if (rec?.name !== recName) {
     await rec?.session.release();
     rec = null;
     rec = {
       name: recName,
       session: await createSession(recBytes),
-      bytes: useGpu ? null : recBytes,
       charDict: parseCharDict(new TextDecoder().decode(ymlBytes)),
     };
   }
 }
 
-// the gpu reads a page several times faster, but its first run builds its
-// programs for many seconds; so the cpu reads until the gpu is ready
+// the gpu reads a page several times faster, but its first runs build its
+// programs for many seconds
 async function createSession(bytes) {
   if (useGpu) {
     try {
@@ -117,33 +116,6 @@ function createOn(bytes, provider) {
   });
 }
 
-// gpu sessions, run once on blank input to build their programs, then swapped
-// in for the cpu ones; a gpu that fails leaves the cpu reading
-async function moveToGpu() {
-  if (!det || !rec?.bytes || !(await hasGpu())) return;
-  var gpuDet, gpuRec;
-  try {
-    gpuDet = await createOn(detBytes, "webgpu");
-    gpuRec = await createOn(rec.bytes, "webgpu");
-    await run(gpuDet, blankTensor(960, 960));
-    await run(gpuRec, blankTensor(320, recHeight));
-  } catch (err) {
-    console.log(err);
-    await gpuDet?.release().catch(() => {});
-    await gpuRec?.release().catch(() => {});
-    return;
-  }
-  await det.release();
-  await rec.session.release();
-  det = gpuDet;
-  rec.session = gpuRec;
-  rec.bytes = detBytes = null;
-  useGpu = true;
-}
-
-function blankTensor(width, height) {
-  return new ort.Tensor("float32", new Float32Array(3 * width * height), [1, 3, height, width]);
-}
 
 var gpu;
 function hasGpu() {
@@ -160,7 +132,7 @@ async function loadFiles(files, port) {
   var loaded = 0;
   var onProgress = (length) => {
     loaded += length;
-    port.postMessage({ type: "ocrProgress", loaded, total });
+    port.postMessage({ type: "ocrProgress", stage: "download", loaded, total });
   };
   return await Promise.all(
     files.map(async (file, i) => {
@@ -223,10 +195,12 @@ async function getHash(bytes) {
 
 // ocr ===========================================================
 
-async function recognize(base64Url) {
+async function recognize(base64Url, port) {
   var image = await createImageBitmap(await (await fetch(base64Url)).blob());
   var lines = [];
-  for (var box of await detect(image)) {
+  var boxes = await detect(image);
+  for (var [i, box] of boxes.entries()) {
+    port.postMessage({ type: "ocrProgress", stage: "read", loaded: i, total: boxes.length });
     var { text, confidence } = await readLine(image, box);
     if (text.trim()) {
       lines.push({

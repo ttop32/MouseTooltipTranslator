@@ -316,6 +316,8 @@ i18List = [
     "Pause on this page",
     "Resume on this page",
     "Reading image text",
+    "Preparing OCR model",
+    "Waiting for the previous image",
     "No text found with this OCR language",
     "Drag to select region for OCR",
     "Search",

@@ -6,6 +6,13 @@
 import browser from "webextension-polyfill";
 import { doPaddleOcr, isValidOcrRequest } from "/src/ocr/paddleHost.js";
 
+// background prepareOcr waits for this answer (up to 5 s) before the first port
+browser.runtime.onMessage.addListener((message, sender) => {
+  if (message?.type === "ocrPing" && sender.id === browser.runtime.id) {
+    return Promise.resolve({ isReady: true });
+  }
+});
+
 browser.runtime.onConnect.addListener((port) => {
   if (port.name !== "paddleOcr" || port.sender?.id !== browser.runtime.id) {
     return;

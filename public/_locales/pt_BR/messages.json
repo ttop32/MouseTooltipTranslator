@@ -722,6 +722,12 @@
 	"Reading_image_text": {
 		"message": "Reading image text"
 	},
+	"Preparing_OCR_model": {
+		"message": "Preparing OCR model"
+	},
+	"Waiting_for_the_previous_image": {
+		"message": "Waiting for the previous image"
+	},
 	"No_text_found_with_this_OCR_language": {
 		"message": "No text found with this OCR language"
 	},

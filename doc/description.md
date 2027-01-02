@@ -19,6 +19,13 @@ Mouseover Translate Any Language At Once
 English, Russian, Japanese, Chinese and so on
 
 # Change Log
+- 0.1.254
+  - Fix image OCR waiting about 5 seconds before every image on Chrome and Edge (since 0.1.252)
+  - Show what image OCR is doing (preparing, waiting, reading progress)
+  - Fix image translations not showing when the window lost focus while the image was read
+  - Give the OCR memory back after 5 minutes without use
+  - Show the loading cursor during image OCR also when the page covers the image with a layer
+  - Fix the "This script should only be loaded in a browser extension" error after an update
 - 0.1.253
   - Read the first image faster: OCR uses the CPU while the GPU gets ready
   - Fix image OCR staying on "Reading image text" for every image after one got stuck

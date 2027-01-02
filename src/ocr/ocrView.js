@@ -13,6 +13,7 @@ import { getCanvasImage } from "/src/ocr/canvasImage.js";
 var ocrHistory = {};
 var iFrames = {};
 var ocrResultHistory = {}; // store ocr result to avoid duplicate request
+var readingKeys = new Set(); // images whose ocr is still running
 var canvasInfos = new WeakMap(); // canvas -> {key, width, height}
 var canvasCount = 0;
 var setting;
@@ -44,8 +45,9 @@ export async function checkImage(x, y, currentSetting, keyDownList) {
   var key = getImgKey(img);
   ocrHistory[key] = img;
   ocrResultHistory[key] = [];
+  readingKeys.add(key);
   var lang = setting["ocrLang"];
-  makeLoadingMouseStyle(img);
+  makeLoadingMouseStyle(img, x, y);
   // with "Always" every image under the mouse is read, so stay quiet
   var showsNotice = setting["keyDownOCR"] !== "always";
   var results = ocrResultHistory[key];
@@ -71,13 +73,15 @@ export async function checkImage(x, y, currentSetting, keyDownList) {
     }
   } catch (err) {
     console.log(err);
+    readingKeys.delete(key);
     resetOcrFrame();
     // let the user try the same image again, but not on every mouse move
     var history = ocrHistory;
     setTimeout(() => delete history[key], 3000);
   } finally {
+    readingKeys.delete(key);
     clearTimeout(noticeTimer);
-    makeNormalMouseStyle(img);
+    makeNormalMouseStyle();
   }
 }
 
@@ -97,18 +101,24 @@ async function runImageOcr(img, lang) {
 }
 
 export function removeAllOcrEnv() {
-  for (var key in ocrHistory) {
-    makeNormalMouseStyle(ocrHistory[key]);
-  }
+  makeNormalMouseStyle();
   resetOcrFrame();
   if (!runningRegionOcr) {
     hideNotice();
   }
   removeOcrBlock();
   overlayObserver?.disconnect();
-  ocrHistory = {};
   hideAll({ duration: 0 });
-  ocrResultHistory = {};
+  // an image still being read keeps its place, so its translations still show
+  // when it is done (the first one waits for the models, long enough to leave)
+  ocrHistory = keepReading(ocrHistory);
+  ocrResultHistory = keepReading(ocrResultHistory);
+}
+
+function keepReading(history) {
+  return Object.fromEntries(
+    Object.entries(history).filter(([key]) => readingKeys.has(key))
+  );
 }
 
 // create ocr==================
@@ -170,12 +180,7 @@ async function requestPaddleOcr(mainUrl, lang, base64Url) {
   try {
     var res = await postMessage(
       { type: "ocr", mainUrl, lang, base64Url },
-      ({ loaded, total }) =>
-        showNotice(
-          (i18n.getMessage("Downloading_OCR_Model") ||
-            "Downloading PaddleOCR model...") +
-            ` ${Math.floor((loaded / total) * 100)}%`
-        )
+      showOcrProgress
     );
     type = res.type;
   } catch (err) {
@@ -196,6 +201,17 @@ async function requestPaddleOcr(mainUrl, lang, base64Url) {
           "Image text could not be read",
     5000
   );
+}
+
+function showOcrProgress({ stage, loaded, total }) {
+  var percent = ` ${Math.floor((loaded / total) * 100)}%`;
+  var text = {
+    wait: i18n.getMessage("Waiting_for_the_previous_image") || "Waiting for the previous image",
+    load: i18n.getMessage("Preparing_OCR_model") || "Preparing OCR model",
+    read: (i18n.getMessage("Reading_image_text") || "Reading image text") + percent,
+  }[stage];
+  // the download is the only stage a worker from before 0.1.254 sent, without a stage
+  showNotice(text || (i18n.getMessage("Downloading_OCR_Model") || "Downloading PaddleOCR model...") + percent);
 }
 
 // The request is addressed to the extension origin, so it is dropped if the page
@@ -668,8 +684,8 @@ function removeOcrBlock() {
 }
 // also stops the worker of a failed load
 function resetOcrFrame() {
-  // switching the window must not kill a region ocr that is still running
-  if (!runningRegionOcr) {
+  // switching the window must not kill an ocr that is still running
+  if (!runningRegionOcr && !readingKeys.size) {
     removeOcrIFrame();
   }
 }
@@ -682,11 +698,25 @@ function removeOcrIFrame() {
 }
 
 // set style ==============
-function makeLoadingMouseStyle(ele) {
-  ele.style.cursor = "wait"; //show mouse loading
+// readers often cover the image with a layer, and the cursor comes from the
+// element on top, so the wait cursor goes on that one too
+var waitCursors = new Map(); // element -> its own cursor before
+function makeLoadingMouseStyle(ele, x, y) {
+  // our tooltip container follows the mouse, so it is skipped
+  var top = document
+    .elementsFromPoint(x, y)
+    .find((el) => !el.closest("#mttContainer, [data-tippy-root], [data-mtt]"));
+  for (var target of [ele, top]) {
+    if (target && !waitCursors.has(target)) {
+      waitCursors.set(target, target.style.cursor);
+      target.style.cursor = "wait";
+    }
+  }
 }
-function makeNormalMouseStyle(ele) {
-  ele.style.cursor = "";
+function makeNormalMouseStyle() {
+  // shortcut: every wait cursor clears when one image is done; keep one set per image if several read at once
+  waitCursors.forEach((cursor, target) => (target.style.cursor = cursor));
+  waitCursors.clear();
 }
 
 async function translateOcrText(text) {

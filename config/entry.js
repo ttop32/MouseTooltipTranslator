@@ -3,7 +3,7 @@
 // only files that a manifest, an html page or getURL() loads by name
 module.exports = {
   background: "./src/background.js",
-  contentScript: "./src/contentScript.js",
+  contentScript: "./src/contentScriptEntry.js",
   popup: "./src/popup.js",
   offscreen: "./src/tts/offscreen.js",
   ocrIframe: "./src/ocr/ocrIframe.js",
