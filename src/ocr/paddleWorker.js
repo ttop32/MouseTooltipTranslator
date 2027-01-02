@@ -38,6 +38,9 @@ ort.env.wasm.numThreads = self.crossOriginIsolated
 
 var det;
 var rec;
+var detBytes; // kept until the gpu has its own sessions
+var useGpu = false;
+var isGpuTried = false;
 var queue = Promise.resolve();
 
 self.onmessage = ({ data, ports }) => {
@@ -63,6 +66,10 @@ async function handleRequest({ lang, base64Url }, port) {
     console.log(err);
     port.postMessage({ type: "ocrFail", ocrData: [] });
   }
+  if (!isGpuTried) {
+    isGpuTried = true;
+    queue = queue.then(moveToGpu); // after the requests already waiting
+  }
 }
 
 // model ===========================================================
@@ -72,38 +79,70 @@ async function loadModels(recName, port) {
     return;
   }
   var files = [...getModelFiles(detModel), ...getModelFiles(recName)];
-  var [detBytes, recBytes, ymlBytes] = await loadFiles(files, port);
-  det ??= await createSession(detBytes);
+  var [newDetBytes, recBytes, ymlBytes] = await loadFiles(files, port);
+  if (!det) {
+    det = await createSession(newDetBytes);
+    detBytes = useGpu ? null : newDetBytes;
+  }
   if (rec?.name !== recName) {
     await rec?.session.release();
     rec = null;
     rec = {
       name: recName,
       session: await createSession(recBytes),
+      bytes: useGpu ? null : recBytes,
       charDict: parseCharDict(new TextDecoder().decode(ymlBytes)),
     };
   }
 }
 
-// the gpu reads a page several times faster; without one (or when it fails)
-// the same build runs on the cpu
+// the gpu reads a page several times faster, but its first run builds its
+// programs for many seconds; so the cpu reads until the gpu is ready
 async function createSession(bytes) {
-  var option = { logSeverityLevel: 3 }; // errors only, printing a warning throws once drop_console has run
-  if (await hasGpu()) {
+  if (useGpu) {
     try {
-      return await ort.InferenceSession.create(bytes, {
-        ...option,
-        executionProviders: ["webgpu"],
-      });
+      return await createOn(bytes, "webgpu");
     } catch (err) {
       console.log(err);
-      gpu = Promise.resolve(false);
+      useGpu = false;
     }
   }
-  return await ort.InferenceSession.create(bytes, {
-    ...option,
-    executionProviders: ["wasm"],
+  return await createOn(bytes, "wasm");
+}
+
+function createOn(bytes, provider) {
+  return ort.InferenceSession.create(bytes, {
+    logSeverityLevel: 3, // errors only, printing a warning throws once drop_console has run
+    executionProviders: [provider],
   });
+}
+
+// gpu sessions, run once on blank input to build their programs, then swapped
+// in for the cpu ones; a gpu that fails leaves the cpu reading
+async function moveToGpu() {
+  if (!det || !rec?.bytes || !(await hasGpu())) return;
+  var gpuDet, gpuRec;
+  try {
+    gpuDet = await createOn(detBytes, "webgpu");
+    gpuRec = await createOn(rec.bytes, "webgpu");
+    await run(gpuDet, blankTensor(960, 960));
+    await run(gpuRec, blankTensor(320, recHeight));
+  } catch (err) {
+    console.log(err);
+    await gpuDet?.release().catch(() => {});
+    await gpuRec?.release().catch(() => {});
+    return;
+  }
+  await det.release();
+  await rec.session.release();
+  det = gpuDet;
+  rec.session = gpuRec;
+  rec.bytes = detBytes = null;
+  useGpu = true;
+}
+
+function blankTensor(width, height) {
+  return new ort.Tensor("float32", new Float32Array(3 * width * height), [1, 3, height, width]);
 }
 
 var gpu;

@@ -19,6 +19,9 @@ Mouseover Translate Any Language At Once
 English, Russian, Japanese, Chinese and so on
 
 # Change Log
+- 0.1.253
+  - Read the first image faster: OCR uses the CPU while the GPU gets ready
+  - Fix image OCR staying on "Reading image text" for every image after one got stuck
 - 0.1.252
   - Fix the popup and options page not opening on Chrome 109 and older (Windows 7, 8.1)
   - Fix image OCR not finishing for the first image after the extension starts
