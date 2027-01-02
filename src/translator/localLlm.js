@@ -139,6 +139,10 @@ export default class localLlm extends BaseTranslator {
         )
         .map((m) => m.id);
     }
+    if (provider === "aiapinetwork") {
+      // This catalog also lists image, video, audio and embedding models.
+      return models.filter((m) => m?.type === "text" && m.id).map((m) => m.id);
+    }
     return models
       .map((m) => m.id || m.name || m.model)
       .filter(Boolean);
